@@ -1,4 +1,4 @@
-﻿"""Local web dashboard server. Standard library only."""
+"""Local web dashboard server. Standard library only."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import hmac
 import json
 import secrets
+import re
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -24,7 +25,20 @@ MAX_BODY = 16384
 DASHBOARD = Path(__file__).with_name("dashboard.html")
 
 
-def create_server(settings, port=PORT, enable_ai=False):
+def create_server(settings, port=PORT, enable_ai=False,
+                  public_origin=None):
+
+    public_host = None
+
+    if public_origin is not None:
+        if not re.fullmatch(
+            r"https://[a-z0-9]+(?:[a-z0-9.-]*[a-z0-9])?",
+            public_origin,
+        ):
+            raise ValueError("Invalid public HTTPS origin")
+
+        public_host = public_origin.removeprefix("https://")
+
 
     session_token = secrets.token_urlsafe(32)
     html = DASHBOARD.read_text(encoding="utf-8-sig")
@@ -93,16 +107,17 @@ def create_server(settings, port=PORT, enable_ai=False):
             )
 
         def valid_host(self):
-            return self.headers.get("Host") == (
+            expected = public_host or (
                 f"{HOST}:{self.server.server_port}"
             )
+            return self.headers.get_all("Host") == [expected]
 
         def do_GET(self):
             if not self.valid_host():
                 self.send_json(403, {"error": "Invalid host"})
                 return
 
-            if self.path == "/":
+            if self.path.partition("?")[0] == "/":
                 self.send_body(
                     200,
                     html,
@@ -117,10 +132,11 @@ def create_server(settings, port=PORT, enable_ai=False):
                 self.send_json(403, {"error": "Invalid host"})
                 return
 
-            origin = self.headers.get("Origin")
-            expected = f"http://{HOST}:{self.server.server_port}"
+            expected = public_origin or (
+                f"http://{HOST}:{self.server.server_port}"
+            )
 
-            if origin != expected:
+            if self.headers.get_all("Origin") != [expected]:
                 self.send_json(403, {"error": "Invalid origin"})
                 return
 
@@ -255,6 +271,12 @@ def main():
         help="Enable external OpenRouter requests",
     )
 
+    parser.add_argument(
+        "--public-origin",
+        default=None,
+        help="Exact public HTTPS origin behind a reverse proxy",
+    )
+
     args = parser.parse_args()
     settings = Settings.from_env()
 
@@ -267,6 +289,7 @@ def main():
         server = create_server(
             settings,
             enable_ai=args.enable_ai,
+            public_origin=args.public_origin,
         )
 
     except (LiquiditySentinelError, OSError, ValueError) as exc:

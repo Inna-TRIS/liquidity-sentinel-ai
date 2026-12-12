@@ -1,4 +1,4 @@
-﻿"""Shared JSON HTTP transport used by the external API clients.
+"""Shared JSON HTTP transport used by the external API clients.
 
 Only the Python standard library is used. Error messages contain an
 endpoint label (a path, never a URL with credentials) and a status code,
@@ -8,6 +8,8 @@ never request headers or bodies.
 from __future__ import annotations
 
 import json
+import os
+from .budget import reserve_attempt
 import socket
 import time
 import urllib.error
@@ -26,6 +28,25 @@ from ..errors import (
 Transport = Callable[[str, str, Mapping[str, str], bytes | None, float], tuple[int, bytes]]
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+
+    def redirect_request(
+        self, req, fp, code, msg, headers, newurl
+    ):
+        return None
+
+
+def _open_request(request, timeout):
+    if os.environ.get("LIQUIDITY_API_BUDGET_DB"):
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            NoRedirect(),
+        )
+        return opener.open(request, timeout=timeout)
+
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
 def default_transport(
     method: str,
     url: str,
@@ -35,7 +56,7 @@ def default_transport(
 ) -> tuple[int, bytes]:
     request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_request(request, timeout) as response:
             return int(response.status), response.read()
     except urllib.error.HTTPError as exc:
         return int(exc.code), exc.read()
@@ -66,6 +87,8 @@ def request_json(
     attempts = max(0, int(max_retries)) + 1
     last_error: ApiError | None = None
     for attempt in range(attempts):
+        if transport is default_transport:
+            reserve_attempt(url)
         try:
             status, raw = transport(method, url, headers, body, timeout)
         except (TimeoutError, socket.timeout):

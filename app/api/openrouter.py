@@ -1,4 +1,4 @@
-﻿"""OpenRouter client for the future intelligent agent (standard library only).
+"""OpenRouter client for the future intelligent agent (standard library only).
 
 Stage 01 default model: ``openrouter/free`` (a router over free models).
 That router cannot pin one specific model: it filters available free
@@ -11,6 +11,7 @@ of pretending a call succeeded.
 
 from __future__ import annotations
 
+import os
 from typing import Any, Mapping, Sequence
 
 from ..errors import ConfigurationError, InvalidResponseError
@@ -136,7 +137,23 @@ class OpenRouterClient:
         max_tokens: int | None = None,
     ) -> dict[str, Any]:
         """POST /chat/completions and return the parsed response object."""
-        payload: dict[str, Any] = {"model": model, "messages": list(messages)}
+        if os.environ.get("LIQUIDITY_API_BUDGET_DB"):
+            if model != "openrouter/free":
+                raise ConfigurationError(
+                    "Only the free OpenRouter model router is allowed"
+                )
+
+            if max_tokens is None:
+                max_tokens = 2048
+            elif not 1 <= max_tokens <= 2048:
+                raise ConfigurationError(
+                    "Maximum token budget is 2048"
+                )
+
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": list(messages),
+        }
         if tools is not None:
             payload["tools"] = list(tools)
         if tool_choice is not None:

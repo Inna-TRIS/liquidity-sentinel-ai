@@ -157,6 +157,84 @@ class DashboardServerTests(unittest.TestCase):
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertIn("Content-Security-Policy", headers)
 
+    def test_dashboard_query_string(self):
+        status, _, _ = self.request(
+            "GET", "/?utm_source=chatgpt.com"
+        )
+        self.assertEqual(status, 200)
+
+    def test_invalid_public_origin(self):
+        for origin in (
+            "http://liquidity.example.com",
+            "https://liquidity.example.com/path",
+        ):
+            with self.subTest(origin=origin):
+                with self.assertRaises(ValueError):
+                    web.create_server(
+                        self.settings,
+                        port=0,
+                        public_origin=origin,
+                    )
+
+    def test_public_https_mode(self):
+        origin = "https://liquidity.example.com"
+        host = "liquidity.example.com"
+
+        public = web.create_server(
+            self.settings,
+            port=0,
+            public_origin=origin,
+        )
+
+        thread = threading.Thread(
+            target=public.serve_forever,
+            kwargs={"poll_interval": 0.01},
+            daemon=True,
+        )
+
+        previous = (self.port, self.origin, self.token)
+        thread.start()
+
+        try:
+            self.port = public.server_port
+            self.origin = origin
+
+            status, _, _ = self.request("GET", "/")
+            self.assertEqual(status, 403)
+
+            status, _, body = self.request(
+                "GET", "/", headers={"Host": host}
+            )
+            self.assertEqual(status, 200)
+
+            match = re.search(
+                r'const sessionToken = "([^"]+)";',
+                body,
+            )
+            self.assertIsNotNone(match)
+            self.token = match.group(1)
+
+            status, _ = self.post(
+                "/api/scan",
+                {"limit": 1},
+                {"Host": host, "Origin": "https://wrong.example"},
+            )
+            self.assertEqual(status, 403)
+            self.market.get_trending_pools.assert_not_called()
+
+            status, _ = self.post(
+                "/api/scan",
+                {"limit": 1},
+                {"Host": host},
+            )
+            self.assertEqual(status, 200)
+
+        finally:
+            self.port, self.origin, self.token = previous
+            public.shutdown()
+            thread.join(timeout=3)
+            public.server_close()
+
     def test_unknown_route(self):
         status, _, _ = self.request("GET", "/unknown")
         self.assertEqual(status, 404)
