@@ -1,4 +1,4 @@
-﻿"""Offline tests for market tool integration."""
+"""Offline tests for market tool integration."""
 
 import unittest
 from unittest.mock import Mock
@@ -58,6 +58,8 @@ class MarketToolsTests(unittest.TestCase):
             ]
         }
 
+        self.client.get_pool.return_value = {"data": self.client.get_trending_pools.return_value["data"][0]}
+
     def test_four_tools_registered(self):
         self.assertEqual(
             set(self.registry.names()),
@@ -95,7 +97,7 @@ class MarketToolsTests(unittest.TestCase):
         )
 
     def test_invalid_address(self):
-        with self.assertRaises(ToolExecutionError):
+        with self.assertRaises(ToolArgumentError):
             self.registry.call(
                 "get_solana_token_price",
                 {"token_address": "invalid-address"},
@@ -145,7 +147,7 @@ class MarketToolsTests(unittest.TestCase):
         )
 
     def test_pool_limit_rejected(self):
-        with self.assertRaises(ToolExecutionError):
+        with self.assertRaises(ToolArgumentError):
             self.registry.call(
                 "get_trending_pools",
                 {"limit": 21},

@@ -3,18 +3,19 @@
 import os
 import sqlite3
 import time
+from pathlib import Path
 
 from contextlib import closing
 from urllib.parse import urlsplit
 
 from ..errors import ConfigurationError, RateLimitError
+from ..runtime import remaining_timeout, check_deadline
 
 
 def reserve_attempt(url, now=None):
-    database = os.environ.get("LIQUIDITY_API_BUDGET_DB")
-
-    if not database:
-        return
+    check_deadline()
+    database = os.environ.get("LIQUIDITY_API_BUDGET_DB") or str(
+        Path(__file__).resolve().parents[2] / "api_budget.sqlite3")
 
     target = urlsplit(url)
 
@@ -49,7 +50,7 @@ def reserve_attempt(url, now=None):
     minute = timestamp // 60
 
     try:
-        with closing(sqlite3.connect(database, timeout=5)) as db:
+        with closing(sqlite3.connect(database, timeout=remaining_timeout(5))) as db:
             with db:
                 db.execute("BEGIN IMMEDIATE")
 
@@ -98,6 +99,7 @@ def reserve_attempt(url, now=None):
                 )
 
     except (sqlite3.Error, OSError):
+        check_deadline()
         raise ConfigurationError(
             "API budget database unavailable"
         ) from None

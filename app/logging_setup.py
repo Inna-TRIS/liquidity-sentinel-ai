@@ -1,4 +1,4 @@
-﻿"""Logging configuration with automatic secret redaction."""
+"""Logging configuration with automatic secret redaction."""
 
 from __future__ import annotations
 
@@ -132,3 +132,15 @@ def configure_logging(
     handler.addFilter(SecretRedactionFilter(clean_secrets))
     root.addHandler(handler)
     return root
+
+
+def redact_data(value, secrets=()):
+    """Redact before JSON serialization so masking cannot corrupt JSON delimiters."""
+    if isinstance(value, str):
+        return redact_secrets(value, secrets)
+    if isinstance(value, dict):
+        return {redact_secrets(str(key), secrets): redact_data(item, secrets)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_data(item, secrets) for item in value]
+    return value

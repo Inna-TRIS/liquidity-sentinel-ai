@@ -1,4 +1,4 @@
-﻿"""Offline tests for deterministic risk tools."""
+"""Offline tests for deterministic risk tools."""
 
 import unittest
 from unittest.mock import Mock
@@ -38,6 +38,8 @@ class RiskToolsTests(unittest.TestCase):
                 }
             }]
         }
+
+        self.client.get_pool.return_value = {"data": self.client.get_trending_pools.return_value["data"][0]}
 
     def test_six_tools_registered(self):
         self.assertEqual(len(self.registry.names()), 6)
@@ -128,7 +130,7 @@ class RiskToolsTests(unittest.TestCase):
     def test_invalid_shock_range(self):
         for value in (-1, 101):
             with self.subTest(value=value):
-                with self.assertRaises(ToolExecutionError):
+                with self.assertRaises(ToolArgumentError):
                     self.registry.call(
                         "stress_test_pool",
                         {

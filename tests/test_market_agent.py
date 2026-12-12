@@ -1,4 +1,4 @@
-﻿"""Offline integration tests for the market agent."""
+"""Offline integration tests for the market agent."""
 
 import json
 import unittest
@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from app.api.coingecko import CoinGeckoClient
 from app.agent.market_agent import run_market_agent
-from app.agent.tools import ToolExecutionError
+from app.agent.tools import ToolExecutionError, ToolArgumentError
 from app.errors import InvalidResponseError
 
 
@@ -34,12 +34,12 @@ def tool_call(address=SOL):
     }
 
 
-def final_answer(text):
+def final_answer(text=None):
     return {
         "choices": [{
             "message": {
                 "role": "assistant",
-                "content": text,
+                "content": text if text is not None else json.dumps({"facts": [{"evidence_id": "E1", "path": "/price_usd"}], "interpretations": []}),
             }
         }]
     }
@@ -63,7 +63,7 @@ class MarketAgentTests(unittest.TestCase):
     def test_complete_analysis(self):
         self.ai.chat_completion.side_effect = [
             tool_call(),
-            final_answer("SOL price: 50 USD. Source: CoinGecko."),
+            final_answer(),
         ]
 
         result = run_market_agent(
@@ -82,7 +82,7 @@ class MarketAgentTests(unittest.TestCase):
     def test_evidence_recorded(self):
         self.ai.chat_completion.side_effect = [
             tool_call(),
-            final_answer("Price received."),
+            final_answer(),
         ]
 
         result = run_market_agent(
@@ -127,7 +127,7 @@ class MarketAgentTests(unittest.TestCase):
             "invalid-address"
         )
 
-        with self.assertRaises(ToolExecutionError):
+        with self.assertRaises(ToolArgumentError):
             run_market_agent(
                 self.ai,
                 self.market,

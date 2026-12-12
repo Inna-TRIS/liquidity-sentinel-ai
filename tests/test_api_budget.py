@@ -9,7 +9,7 @@ from app.api.budget import reserve_attempt
 from app.api.openrouter import OpenRouterClient
 from app.api._http import NoRedirect, _open_request
 from app.api._http import request_json, default_transport
-from app.errors import ConfigurationError, RateLimitError
+from app.errors import ConfigurationError, RateLimitError, ApiTimeoutError
 
 
 CG = "https://pro-api.coingecko.com/api/v3/ping"
@@ -66,7 +66,7 @@ class ApiBudgetTests(unittest.TestCase):
         with self.assertRaises(ConfigurationError):
             reserve_attempt("https://invalid.example/api")
 
-    def test_retry_is_budgeted(self):
+    def test_post_timeout_is_not_retried(self):
         with patch(
             "app.api.budget.time.time",
             return_value=120,
@@ -76,7 +76,7 @@ class ApiBudgetTests(unittest.TestCase):
                 side_effect=TimeoutError,
             ) as network:
 
-                with self.assertRaises(RateLimitError):
+                with self.assertRaises(ApiTimeoutError):
                     request_json(
                         default_transport,
                         "POST",

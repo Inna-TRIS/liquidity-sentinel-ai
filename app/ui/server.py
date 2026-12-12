@@ -7,12 +7,16 @@ import hmac
 import json
 import secrets
 import re
+import threading
+import socket
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from ..config import Settings
-from ..errors import LiquiditySentinelError
-from ..logging_setup import configure_logging, redact_secrets
+from ..errors import LiquiditySentinelError, ApiTimeoutError, RateLimitError
+from ..runtime import deadline_scope
+from ..logging_setup import configure_logging, redact_secrets, redact_data
 from ..agent.risk_tools import build_risk_registry
 from ..agent.market_agent import run_market_agent
 from .cli import _coingecko_client, _openrouter_client
@@ -21,8 +25,53 @@ from .cli import _coingecko_client, _openrouter_client
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_BODY = 16384
+READ_TIMEOUT_SECONDS = 10
 
 DASHBOARD = Path(__file__).with_name("dashboard.html")
+
+
+class BoundedHTTPServer(HTTPServer):
+    """Four connection workers, no waiting queue; one expensive operation at a time."""
+    request_queue_size = 4
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._slots = threading.BoundedSemaphore(4)
+        self._workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="sentinel-http")
+        self.operation_slot = threading.BoundedSemaphore(1)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.settimeout(1)
+                body = b'{"error":"Server busy. Retry later."}'
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nContent-Type: application/json\r\nRetry-After: 2\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            self._workers.submit(self._serve_request, request, client_address)
+        except Exception:
+            self._slots.release()
+            self.shutdown_request(request)
+            raise
+
+    def _serve_request(self, request, client_address):
+        try:
+            self.finish_request(request, client_address)
+        except (OSError, TimeoutError):
+            pass
+        except Exception:
+            self.handle_error(request, client_address)
+        finally:
+            self.shutdown_request(request)
+            self._slots.release()
+
+    def server_close(self):
+        super().server_close()
+        self._workers.shutdown(wait=True, cancel_futures=False)
 
 
 def create_server(settings, port=PORT, enable_ai=False,
@@ -67,8 +116,21 @@ def create_server(settings, port=PORT, enable_ai=False,
     class Handler(BaseHTTPRequestHandler):
 
         def setup(self):
-            self.request.settimeout(10)
+            self.request.settimeout(READ_TIMEOUT_SECONDS)
+            def expire_read():
+                try:
+                    self.request.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            self._read_timer = threading.Timer(READ_TIMEOUT_SECONDS, expire_read)
+            self._read_timer.daemon = True
+            self._read_timer.start()
             super().setup()
+
+        def finish(self):
+            self._read_timer.cancel()
+            self._read_timer.join()
+            super().finish()
 
         def log_message(self, format, *args):
             pass
@@ -78,6 +140,8 @@ def create_server(settings, port=PORT, enable_ai=False,
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if status in (429, 503):
+                self.send_header("Retry-After", "2")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
@@ -113,6 +177,8 @@ def create_server(settings, port=PORT, enable_ai=False,
             return self.headers.get_all("Host") == [expected]
 
         def do_GET(self):
+            self._read_timer.cancel()
+            self._read_timer.join()
             if not self.valid_host():
                 self.send_json(403, {"error": "Invalid host"})
                 return
@@ -169,6 +235,8 @@ def create_server(settings, port=PORT, enable_ai=False,
                 return
 
             try:
+                if len(self.headers.get_all("Content-Length", [])) != 1:
+                    raise ValueError("Exactly one Content-Length is required")
                 length = int(
                     self.headers.get("Content-Length", "0")
                 )
@@ -187,76 +255,80 @@ def create_server(settings, port=PORT, enable_ai=False,
                 self.send_json(400, {"error": "Invalid request body"})
                 return
 
+            self._read_timer.cancel()
+            self._read_timer.join()
+            if not self.server.operation_slot.acquire(blocking=False):
+                self.send_json(503, {"error": "Analysis busy. Retry later."})
+                return
             try:
-                if self.path == "/api/scan":
-                    result = registry.call(
-                        "get_trending_pools",
-                        payload,
-                    )
-
-                elif self.path == "/api/token":
-                    price = registry.call(
-                        "analyze_token_price",
-                        payload,
-                    )
-
-                    info = registry.call(
-                        "get_solana_token_info",
-                        payload,
-                    )
-
-                    result = {
-                        "price_analysis": price,
-                        "token_info": info,
-                    }
-
-                elif self.path == "/api/stress":
-                    result = registry.call(
-                        "stress_test_pool",
-                        payload,
-                    )
-
-                else:
-                    if not enable_ai:
-                        self.send_json(503, {
-                            "error": (
-                                "AI is disabled for this session. "
-                                "Restart with --enable-ai."
-                            )
-                        })
-                        return
-
-                    prompt = payload.get("prompt")
-
-                    if (
-                        set(payload) != {"prompt"}
-                        or not isinstance(prompt, str)
-                        or not 1 <= len(prompt.strip()) <= 4000
-                    ):
-                        raise ValueError("Invalid analysis prompt")
-
-                    result = run_market_agent(
-                        _openrouter_client(settings),
-                        _coingecko_client(settings),
-                        prompt,
-                        model=settings.openrouter_model,
-                    )
-
-                self.send_json(200, result)
-
+                with deadline_scope():
+                    status, result = self.perform_operation(payload)
+                self.send_json(status, result)
             except (LiquiditySentinelError, ValueError) as exc:
-                self.send_json(
-                    400,
-                    {"error": clean_error(exc)},
-                )
-
+                status = 504 if isinstance(exc, ApiTimeoutError) else 429 if isinstance(exc, RateLimitError) or getattr(exc, "status_code", None) == 429 else 400
+                detail = {"error": clean_error(exc)}
+                if hasattr(exc, "agent_trace"):
+                    detail["agent_trace"] = redact_data(exc.agent_trace, (settings.coingecko_api_key, settings.openrouter_api_key))
+                if hasattr(exc, "evidence"):
+                    detail["evidence"] = redact_data(exc.evidence, (settings.coingecko_api_key, settings.openrouter_api_key))
+                self.send_json(status, detail)
             except Exception:
-                self.send_json(
-                    500,
-                    {"error": "Internal server error"},
+                self.send_json(500, {"error": "Internal server error"})
+            finally:
+                self.server.operation_slot.release()
+
+        def perform_operation(self, payload):
+            if self.path == "/api/scan":
+                result = registry.call(
+                    "get_trending_pools",
+                    payload,
                 )
 
-    return HTTPServer((HOST, port), Handler)
+            elif self.path == "/api/token":
+                price = registry.call(
+                    "analyze_token_price",
+                    payload,
+                )
+
+                info = registry.call(
+                    "get_solana_token_info",
+                    payload,
+                )
+
+                result = {
+                    "price_analysis": price,
+                    "token_info": info,
+                }
+
+            elif self.path == "/api/stress":
+                result = registry.call(
+                    "stress_test_pool",
+                    payload,
+                )
+
+            else:
+                if not enable_ai:
+                    return 503, {"error": "AI is disabled for this session. Restart with --enable-ai."}
+
+                prompt = payload.get("prompt")
+
+                if (
+                    set(payload) != {"prompt"}
+                    or not isinstance(prompt, str)
+                    or not 1 <= len(prompt.strip()) <= 4000
+                ):
+                    raise ValueError("Invalid analysis prompt")
+
+                result = run_market_agent(
+                    _openrouter_client(settings),
+                    _coingecko_client(settings),
+                    prompt,
+                    model=settings.openrouter_model,
+                )
+
+            return 200, result
+
+    return BoundedHTTPServer((HOST, port), Handler)
 
 
 def main():

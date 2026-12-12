@@ -1,4 +1,4 @@
-﻿"""Official CoinGecko Pro API client (standard library only).
+"""Official CoinGecko Pro API client (standard library only).
 
 Base URL: https://pro-api.coingecko.com/api/v3
 Authentication: the x-cg-pro-api-key header (never a query string).
@@ -92,3 +92,9 @@ class CoinGeckoClient:
     def get_trending_pools(self, *, network: str = "solana") -> Any:
         """GET /onchain/networks/{network}/trending_pools."""
         return self._get(f"onchain/networks/{quote(network, safe='')}/trending_pools")
+
+    def get_pool(self, pool_address: str, *, network: str = "solana") -> Any:
+        """Official exact-address endpoint; no trending fallback."""
+        if not isinstance(pool_address, str) or not pool_address.strip():
+            raise ValueError("pool_address must not be empty")
+        return self._get(f"onchain/networks/{quote(network, safe='')}/pools/{quote(pool_address.strip(), safe='')}")

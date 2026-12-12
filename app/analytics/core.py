@@ -1,4 +1,4 @@
-﻿"""Small pure analytical primitives. No I/O, no trading decisions."""
+"""Small pure analytical primitives. No I/O, no trading decisions."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from typing import Sequence
 
 
 def _validated(prices: Sequence[float]) -> list[float]:
+    if any(isinstance(price, bool) for price in prices):
+        raise ValueError("prices must not be boolean")
     values = [float(price) for price in prices]
     for value in values:
         if not math.isfinite(value):
@@ -17,6 +19,8 @@ def _validated(prices: Sequence[float]) -> list[float]:
 
 def pct_change(old: float, new: float) -> float:
     """Percentage change from old to new. old must be non-zero."""
+    if isinstance(old, bool) or isinstance(new, bool):
+        raise ValueError("prices must not be boolean")
     old_value = float(old)
     new_value = float(new)
     if not (math.isfinite(old_value) and math.isfinite(new_value)):
@@ -54,13 +58,15 @@ def classify_price_change_24h(change_pct: float | None) -> str:
     """Coarse descriptive label for a 24h price change (not advice)."""
     if change_pct is None:
         return "insufficient_data"
+    if isinstance(change_pct, bool):
+        raise ValueError("price change must not be boolean")
     value = float(change_pct)
     if not math.isfinite(value):
         return "insufficient_data"
     if value <= -15.0:
         return "sharp_drop"
     if value <= -7.0:
-        return "elevated_volatility"
+        return "significant_drop"
     if value >= 15.0:
         return "sharp_rise"
     return "normal"

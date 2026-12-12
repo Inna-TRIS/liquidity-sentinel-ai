@@ -1,4 +1,4 @@
-﻿"""Tool registry and schemas for the intelligent agent.
+"""Tool registry and schemas for the intelligent agent.
 
 Handlers are plain callables taking an arguments dict and returning a
 JSON-serializable mapping. Dispatch is allowlist-only: unknown tool names
@@ -17,7 +17,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
-from ..errors import LiquiditySentinelError
+from ..errors import LiquiditySentinelError, ApiTimeoutError, RateLimitError
 
 ToolHandler = Callable[[dict[str, Any]], Mapping[str, Any]]
 
@@ -80,6 +80,13 @@ def _validate_registered_schema(parameters: Mapping[str, Any]) -> None:
             raise ValueError("tool parameters.required must be declared in properties")
 
 
+def _finite_number(value):
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _matches_type(value: Any, declared_type: str) -> bool:
     if declared_type == "string":
         return isinstance(value, str)
@@ -89,7 +96,7 @@ def _matches_type(value: Any, declared_type: str) -> bool:
         return (
             isinstance(value, (int, float))
             and not isinstance(value, bool)
-            and math.isfinite(float(value))
+            and _finite_number(value)
         )
     if declared_type == "boolean":
         return isinstance(value, bool)
@@ -128,6 +135,9 @@ def _validate_arguments(spec: "ToolSpec", arguments: dict[str, Any]) -> None:
             raise ToolArgumentError(
                 f"Tool {spec.name!r} argument {field!r} must be of type {declared_type!r}"
             )
+        if declared_type in ("number", "integer"):
+            if "minimum" in field_schema and value < field_schema["minimum"] or "maximum" in field_schema and value > field_schema["maximum"]:
+                raise ToolArgumentError(f"Tool {spec.name!r} argument {field!r} is outside allowed range")
         if "enum" in field_schema and value not in list(field_schema["enum"]):
             raise ToolArgumentError(
                 f"Tool {spec.name!r} argument {field!r} must be one of "
@@ -141,6 +151,7 @@ class ToolSpec:
     handler: ToolHandler
     parameters: Mapping[str, Any]
     description: str = ""
+    validator: Callable[[dict[str, Any]], Any] | None = None
 
     @property
     def definition(self) -> dict[str, Any]:
@@ -172,7 +183,7 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return sorted(self._tools)
 
-    def call(self, name: str, arguments: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    def validate_call(self, name: str, arguments: Mapping[str, Any] | None = None) -> dict[str, Any]:
         if not isinstance(name, str) or name not in self._tools:
             raise UnknownToolError(f"Unknown tool requested: {name!r}")
         spec = self._tools[name]
@@ -183,9 +194,21 @@ class ToolRegistry:
         else:
             raise ToolArgumentError(f"Tool {name!r} arguments must be a mapping")
         _validate_arguments(spec, args)
+        if spec.validator is not None:
+            try:
+                spec.validator(args)
+            except ValueError as exc:
+                raise ToolArgumentError(str(exc)) from exc
+        return args
+
+    def call(self, name: str, arguments: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        args = self.validate_call(name, arguments)
+        spec = self._tools[name]
         try:
             result = spec.handler(dict(args))
         except (UnknownToolError, ToolArgumentError):
+            raise
+        except (ApiTimeoutError, RateLimitError):
             raise
         except LiquiditySentinelError as exc:
             raise ToolExecutionError(f"Tool {name!r} failed: {exc}") from exc
@@ -196,7 +219,7 @@ class ToolRegistry:
         if not isinstance(result, Mapping):
             raise ToolExecutionError(f"Tool {name!r} did not return a mapping")
         try:
-            return json.loads(json.dumps(result))
+            return json.loads(json.dumps(result, allow_nan=False))
         except (TypeError, ValueError) as exc:
             raise ToolExecutionError(
                 f"Tool {name!r} returned a non-JSON-serializable result"
@@ -226,30 +249,13 @@ def make_echo_check_tool(record: list[str] | None = None) -> ToolSpec:
     )
 
 
-# Schemas prepared for later stages. They are definitions only: handlers
-# backed by real CoinGecko responses are wired in a later stage, and no
-# numbers may be invented in their place.
-MARKET_TOOL_DEFINITIONS: list[dict[str, Any]] = [
-    {
-        "type": "function",
-        "function": {
-            "name": "get_solana_token_price",
-            "description": "Get the live onchain USD price of a Solana token by mint address from CoinGecko.",
-            "parameters": _object_schema(
-                {"token_address": {"type": "string", "description": "Solana token (mint) address"}},
-                ["token_address"],
-            ),
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_solana_token_info",
-            "description": "Get CoinGecko token info for a Solana token (authorities, holders, score).",
-            "parameters": _object_schema(
-                {"token_address": {"type": "string", "description": "Solana token (mint) address"}},
-                ["token_address"],
-            ),
-        },
-    },
-]
+# Compatibility export generated from the same six registered production tools.
+# The client is never called while definitions are built.
+def market_tool_definitions():
+    from .risk_tools import build_risk_registry
+    return build_risk_registry(None).definitions()
+
+def __getattr__(name):
+    if name == "MARKET_TOOL_DEFINITIONS":
+        return market_tool_definitions()
+    raise AttributeError(name)

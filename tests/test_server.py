@@ -56,6 +56,8 @@ class DashboardServerTests(unittest.TestCase):
             }
         }
 
+        self.market.get_pool.return_value = {"data": self.market.get_trending_pools.return_value["data"][0]}
+
         patcher = patch.object(
             web,
             "_coingecko_client",
@@ -331,6 +333,70 @@ class DashboardServerTests(unittest.TestCase):
         )
         self.assertFalse(result["is_forecast"])
 
+    def test_busy_operation_returns_503_but_dashboard_stays_available(self):
+        self.server.operation_slot.acquire()
+        try:
+            status, result = self.post("/api/scan", {"limit": 1})
+            self.assertEqual(status, 503)
+            self.assertIn("busy", result["error"].lower())
+            self.assertEqual(self.request("GET", "/")[0], 200)
+            self.market.get_trending_pools.assert_not_called()
+        finally:
+            self.server.operation_slot.release()
+
+    def test_connection_workers_have_no_waiting_queue(self):
+        for _ in range(4): self.server._slots.acquire()
+        try:
+            self.assertEqual(self.request("GET", "/")[0], 503)
+        finally:
+            for _ in range(4): self.server._slots.release()
+        self.assertEqual(self.server._workers._max_workers, 4)
+        self.assertEqual(self.request("GET", "/")[0], 200)
+
+    def test_upstream_timeout_maps_to_504_and_releases_slot(self):
+        from app.errors import ApiTimeoutError
+        self.market.get_trending_pools.side_effect = ApiTimeoutError("Deadline exceeded")
+        self.assertEqual(self.post("/api/scan", {"limit": 1})[0], 504)
+        self.market.get_trending_pools.side_effect = None
+        self.assertEqual(self.post("/api/scan", {"limit": 1})[0], 200)
+
+    def test_budget_exhaustion_maps_to_429(self):
+        from app.errors import RateLimitError
+        self.market.get_trending_pools.side_effect = RateLimitError("Budget exhausted", status_code=429)
+        self.assertEqual(self.post("/api/scan", {"limit": 1})[0], 429)
+
+    def test_real_concurrent_operation_is_rejected_without_blocking_get(self):
+        entered, release = threading.Event(), threading.Event()
+        original = self.market.get_trending_pools.return_value
+        def wait_for_release(**kwargs):
+            entered.set()
+            if not release.wait(2): raise RuntimeError("Test synchronization failed")
+            return original
+        self.market.get_trending_pools.side_effect = wait_for_release
+        responses = []
+        thread = threading.Thread(target=lambda: responses.append(self.post("/api/scan", {"limit": 1})))
+        thread.start()
+        try:
+            self.assertTrue(entered.wait(1))
+            self.assertEqual(self.post("/api/scan", {"limit": 1})[0], 503)
+            self.assertEqual(self.request("GET", "/")[0], 200)
+        finally:
+            release.set()
+            thread.join(3)
+        self.assertEqual(responses[0][0], 200)
+        self.assertEqual(self.market.get_trending_pools.call_count, 1)
+
+    def test_incomplete_headers_cannot_hold_connection_worker(self):
+        import socket
+        with patch.object(web, "READ_TIMEOUT_SECONDS", 0.05):
+            connection = socket.create_connection(("127.0.0.1", self.port), timeout=1)
+            try:
+                connection.sendall(b"GET / HTTP/1.1\r\nHost: ")
+                self.assertEqual(connection.recv(1024), b"")
+            finally:
+                connection.close()
+        self.assertEqual(self.request("GET", "/")[0], 200)
+
     def test_disabled_ai_does_not_call_provider(self):
         status, _ = self.post(
             "/api/analyze",
@@ -366,7 +432,7 @@ class DashboardServerTests(unittest.TestCase):
                 "choices": [{
                     "message": {
                         "role": "assistant",
-                        "content": "Test SOL price: 50 USD.",
+                        "content": json.dumps({"facts": [{"evidence_id": "E1", "path": "/price_usd"}], "interpretations": []}),
                     }
                 }]
             },
@@ -420,10 +486,8 @@ class DashboardServerTests(unittest.TestCase):
             self.assertEqual(result["status"], "completed")
             self.assertEqual(result["tool_calls_count"], 1)
 
-            self.assertEqual(
-                result["analysis"],
-                "Test SOL price: 50 USD.",
-            )
+            self.assertEqual(result["facts"][0]["value"], 50.0)
+            self.assertIn("Verified tool data", result["analysis"])
 
             evidence = result["evidence"][0]
 

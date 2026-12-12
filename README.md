@@ -1,173 +1,232 @@
 # Liquidity Sentinel AI
 
-Solana Market Intelligence and Risk Research.
+Solana market intelligence and liquidity risk research for the Long Tail hackathon,
+AI Agents track. Built as a standalone application during December 2026.
 
-## Project Overview
+Python standard library backend, HTML/CSS/JavaScript dashboard. No third-party Python
+packages or global installs are required. Verified offline with Python 3.14.7.
 
-Liquidity Sentinel AI is an evidence-backed market research
-agent designed for the Long Tail hackathon.
+## What works in code
 
-Track: AI Agents.
+- Live-data REST clients, token lookup, trending Solana pools, exact-address pool analysis.
+- Volume/reserve ratio, daily price-change labels, illustrative reserve-reduction scenarios.
+- English/Russian dashboard with raw tool evidence and clickable evidence references.
+- A real tool-calling implementation: the LLM selects tools and the facts it uses.
+  There are no prewritten market answers or fabricated-success fallbacks.
 
-The application combines real CoinGecko market data,
-deterministic analytics, liquidity stress testing and
-an AI tool-calling architecture.
+**Live AI verification after these fixes is pending.** Passing mock-based tests does
+not prove that the currently available free model completes a useful real analysis.
+There is no background monitoring, trading, wallet signing or autonomous fund movement.
 
-## Features
+## Quick start
 
-- Live Solana market scanning
-- Token price and metadata analysis
-- Liquidity pool analytics
-- Volume-to-reserve ratio calculations
-- Interactive market charts and sorting
-- Custom liquidity stress scenarios
-- English and Russian user interface
-- AI analysis with recorded market evidence
-- Local dashboard without external hosting
+Install Python 3.10 or newer (3.14.7 tested). Run from the project directory.
+Copy `.env.example` to a private `.env`, enter your own keys locally, or use the
+launcher's hidden prompts. Never commit keys, `.env`, state databases or live logs.
+Environment values override `.env`.
 
-## Agent Tools
+Windows: `START.cmd` or `START_AI.cmd`.
+Cross-platform: `python launch_dashboard.py` or `python launch_dashboard.py --enable-ai`.
+Open http://127.0.0.1:8765/ . AI is disabled unless explicitly enabled.
 
-1. get_solana_token_price
-2. get_solana_token_info
-3. get_trending_pools
-4. analyze_pool_liquidity
-5. analyze_token_price
-6. stress_test_pool
+CLI:
 
-All six tools have been tested against real CoinGecko data.
+```text
+python main.py --help
+python main.py market-scan --limit 10
+python main.py market-analyze --prompt "Analyze trending Solana pools and explain limitations."
+```
 
-## Technology
-
-- Python standard library
-- HTML, CSS and JavaScript
-- CoinGecko Pro REST API
-- Solana onchain market data
-- OpenRouter-compatible AI integration
-
-Tested with Python 3.14.7.
-
-## Quick Start
-
-Python must be installed.
-
-Windows:
-
-    START.cmd
-
-For AI-enabled mode:
-
-    START_AI.cmd
-
-Alternatively:
-
-    python launch_dashboard.py
-
-With AI enabled:
-
-    python launch_dashboard.py --enable-ai
-
-Open the dashboard in Microsoft Edge:
-
-    http://127.0.0.1:8765/
-
-The launcher requests missing API keys using hidden input.
-Never commit or publish API credentials.
-
-## Command Line
-
-    python main.py --help
-    python main.py market-scan --limit 10
-    python main.py market-analyze --prompt "Analyze Solana liquidity"
-
-AI analysis requires a working OpenRouter API key
-and available model quota.
+The last two commands contact external APIs; they are not offline tests.
 
 ## How CoinGecko API is used
 
-CoinGecko Pro REST API powers the market research tools:
+CoinGecko Pro REST supplies Solana token USD prices and daily changes, token metadata,
+security indicators, trending pools, pool USD reserves and daily volume.
+Data drives the analytics and the AI tools; missing data is not replaced by guessed values.
+Price/metadata lookup requires an exact Base58 mint, and pool lookup an exact pool address.
 
-- Solana onchain token prices and 24-hour changes
-- Token metadata and risk indicators
-- Trending liquidity pools
-- USD reserves and trading volumes
+1. `get_solana_token_price`
+2. `get_solana_token_info`
+3. `get_trending_pools`
+4. `analyze_pool_liquidity`
+5. `analyze_token_price`
+6. `stress_test_pool`
 
-These data drive deterministic analytics, turnover
-calculations and illustrative liquidity stress scenarios.
+Pool analysis uses `/onchain/networks/solana/pools/{address}`, independently of trending.
+The endpoint and response shape were checked against official docs; live availability
+for a particular key/address has not been retested in this revision.
 
-The AI agent is designed to request market data through
-six restricted tools and record their results as evidence.
-
-[Powered by CoinGecko API](https://www.coingecko.com/en/api)
+[Powered by CoinGecko API](https://www.coingecko.com/en/api).
 
 ## How Solana is used
 
-The application researches the Solana blockchain using
-CoinGecko onchain endpoints with the network ID "solana".
+The tools use CoinGecko onchain endpoints with network ID `solana`. Tokens and pools
+are identified by Base58 addresses decoding to 32 bytes. No wallet or transactions required.
 
-Tokens are identified by their Base58 mint addresses.
-Liquidity analysis uses Solana pool addresses.
+## Evidence and model output
 
-The application does not require a wallet, sign transactions
-or execute trades.
+Tools receive IDs `E1`, `E2`, etc. The model selects scalar facts using JSON pointers
+relative to each tool result and supplies separately labeled interpretations:
 
-## Development
+```json
+{"facts":[{"evidence_id":"E1","path":"/price_usd"}],"interpretations":[]}
+```
 
-Built during the Long Tail hackathon in December 2026
-as a standalone market research application.
+This is a format illustration, not a recorded market result. Pointers must resolve.
+Values in the user-facing facts are copied from tool results, not generated by the LLM.
+If the model supplies a value, it must match the referenced value and JSON type exactly.
+Interpretation entries have `text` and `evidence_ids`; they are labeled unverified,
+may not contain numeric characters or token/pool addresses, and do not establish facts.
+This does not certify the truth of a qualitative interpretation or of unvetted token metadata.
 
-## Testing
+Malformed JSON, unknown references, contradictory values, abnormal finish reasons,
+duplicate tool-call IDs and invalid batches fail visibly. No extra tool round is executed
+if no model round remains for a final answer. Structured output is requested in the
+prompt and validated locally; provider-side JSON Schema support is not assumed.
 
-    python -m unittest discover -s tests -v
+Results include `facts`, `interpretations`, full `evidence`, `model_output` and `agent_trace`.
+Trace records actual provider `model`, `usage`, `id` and `finish_reason` only when supplied,
+plus the proposed calls and local execution status. Missing metadata is not invented.
+Failed agent runs also return available trace/evidence in HTTP error JSON or CLI stdout.
+Sanitized provider metadata summaries go to stderr/journald; full reports are retained
+only if the caller saves the JSON. The application does not silently create research history.
 
-Latest offline test results:
+## Limits and settings
 
-- Total tests: 103
-- Passed: 99
-- Skipped external API tests: 4
-- Failures: 0
+See `.env.example`. Daily limits remain CoinGecko 200 attempts and OpenRouter 20 attempts.
+Do not raise them without owner approval.
 
-The complete AI orchestration pipeline has passed
-offline integration tests using simulated model responses.
+| Setting | Default / behavior |
+|---|---|
+| `COINGECKO_API_KEY` | Private CoinGecko Pro key; `COINGECKO_PRO_API_KEY` alias accepted |
+| `OPENROUTER_API_KEY` | Private OpenRouter key |
+| `OPENROUTER_MODEL` | Only `openrouter/free` is allowed; no paid fallback |
+| `COINGECKO_BASE_URL` | `https://pro-api.coingecko.com/api/v3` |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` |
+| `OPENROUTER_HTTP_REFERER`, `OPENROUTER_TITLE` | Optional application attribution |
+| `REQUEST_TIMEOUT_SECONDS` | 15; additionally clamped to remaining operation time |
+| `LIQUIDITY_ANALYSIS_TIMEOUT_SECONDS` | 60; permitted range 1..60 |
+| `LIQUIDITY_API_BUDGET_DB` | Absolute SQLite path; blank uses project-root `api_budget.sqlite3` |
+| `LIQUIDITY_CG_PER_MINUTE`, `LIQUIDITY_CG_PER_DAY` | 10 / 200 |
+| `LIQUIDITY_OR_PER_MINUTE`, `LIQUIDITY_OR_PER_DAY` | 3 / 20 |
 
-Live AI model verification is pending.
+There are at most three LLM rounds per analysis (two tool rounds plus the final answer),
+and six tool calls. OpenRouter POST is never automatically retried. CoinGecko GET has at
+most one retry, counted separately. All attempts, including failures, consume the local budget.
+One successful analysis normally needs two or three LLM calls; no hidden model-list preflight.
+Per-turn output is explicitly limited to 2048 tokens, context/payload to 64 KiB UTF-8 JSON,
+and each external HTTP body to 1 MiB, even without a custom SQLite path.
+Token sufficiency and response quality of real free models remain to be measured.
 
-## Security
+The deadline is shared across a complete operation. Remaining time clamps network and
+SQLite waits. A socket watchdog aborts established HTTPS connections, including slow
+headers/body; late responses are rejected. Platform DNS resolution/TCP establishment
+still depends on OS behavior and cannot always be forcibly interrupted by Python's
+standard library. This limitation must be checked on the target Linux host.
+External redirects and environment proxies are disabled; only official HTTPS API origins
+are accepted. TLS certificate and hostname verification remain enabled.
 
-- Localhost-only HTTP server
-- Session token validation
-- Host and origin validation
-- Restricted tool registry
-- Request size validation
-- API credentials kept server-side
-- AI mode disabled by default
+## Protected Linux server mode
 
-The dashboard is intended for local demonstration,
-not public production deployment.
+Backend address and port remain `127.0.0.1:8765`; existing Nginx proxy routes and the
+`--enable-ai --public-origin` flags are preserved. Do not expose this port publicly.
+Run as the existing unprivileged service user with a writable private state directory.
+No global installation, root execution, new service framework or database migration is needed.
 
-## Limitations
+Example backend command (replace the example domain, not an actual deployment URL):
 
-Pool analysis currently covers trending Solana pools.
-Stress scenarios are illustrative, not market forecasts.
+```sh
+python -m app.ui.server --enable-ai --public-origin https://your-domain.example
+```
 
-A high volume-to-reserve ratio alone does not establish
-fraud or future risk.
+For systemd, keep the existing `User`, `WorkingDirectory`, key `EnvironmentFile` and
+service name. Set `LIQUIDITY_API_BUDGET_DB` to the **existing** writable database path
+so counters survive upgrades. For a first deployment, `StateDirectory=liquidity-sentinel`
+can provide `/var/lib/liquidity-sentinel`; restrict state/key file access to the service user.
+Never reset/delete counters to work around a limit. No daily ceiling increase is required.
 
-AI conclusions must be checked against recorded evidence.
+Keep Nginx HTTPS and password protection on **all** proxied paths, including `/` and
+`/api/`. Preserve the exact public `Host` and browser `Origin`. Set proxy buffering and
+an upstream timeout slightly above the analysis deadline (for example 65 seconds).
+The application token is CSRF protection, not a user login. Judges need an agreed way
+to access the protected demonstration; do not publish credentials in the repository.
 
-The application does not execute financial transactions.
+There are four connection workers with no application waiting queue, one active external
+operation, a ten-second incoming-read watchdog and immediate HTTP 503 on busy admission.
+The dashboard stays available during analysis. Quota errors return 429, deadlines 504.
+Host/Origin/token/body-size checks are retained. Browser requests abort after 65 seconds;
+closing a browser tab does not undo an upstream request already processed by a provider.
+Actual VPS configuration and Linux behavior have not been independently checked here.
+
+## Offline tests
+
+```text
+python -B tests/run_offline.py
+```
+
+The runner blocks external DNS/connections, removes real API settings in its own process,
+sets live tests off and places temporary files inside `.test-tmp` in this project.
+Synthetic fixtures are explicitly labeled. No API quota is required.
+
+Current result: **163 tests: 159 passed, 4 external tests skipped, 0 failures/errors**.
+Python compilation in memory and JavaScript syntax checks are also required before release.
+No browser E2E or real LLM quality claim follows from these results.
+
+## Separately authorized real end-to-end check — NOT RUN
+
+For the first, lowest-cost verification use the [one-shot SOL price procedure](docs/LIVE_SOL_E2E.md)
+and its offline evidence/provider-metadata verifier. It is prepared, not executed.
+
+Only after quota restoration and explicit authorization, run from this project. Existing
+private keys must already be in the environment or private `.env`; never paste them into logs.
+The following performs one real market-agent cycle; do not precede it with extra ping/model checks.
+Wait for the minute budget to reset first. Do not reset the database or automatically rerun failures.
+
+PowerShell:
+
+```powershell
+Set-Location D:\Liquidity_Sentinel_AI
+New-Item -ItemType Directory -Force .codex-local | Out-Null
+python -B main.py market-analyze --prompt "Research current trending Solana pools. Batch independent calls, select useful referenced liquidity and volume facts, explain limitations, and give qualitative interpretations separately." 1> .codex-local/live-e2e.json 2> .codex-local/live-e2e.stderr.log
+$LASTEXITCODE
+python -B -c "import json; from app.agent.market_agent import verify_answer; r=json.load(open('.codex-local/live-e2e.json',encoding='utf-8-sig')); assert r['status']=='completed'; assert len(r['agent_trace'])<=3; assert 1<=r['tool_calls_count']<=6; facts,opinions=verify_answer(r['model_output'],r['evidence']); assert facts==r['facts']; print('References validated; provider metadata:',[{k:s[k] for k in ('model','usage','finish_reason') if k in s} for s in r['agent_trace']])"
+```
+
+Linux, from the existing service WorkingDirectory and under its unprivileged user:
+
+```sh
+umask 077
+mkdir -p .codex-local
+python3 -B main.py market-analyze --prompt 'Research current trending Solana pools. Batch independent calls, select useful referenced liquidity and volume facts, explain limitations, and give qualitative interpretations separately.' > .codex-local/live-e2e.json 2> .codex-local/live-e2e.stderr.log
+printf 'Agent exit code: %s\n' "$?"
+python3 -B -c "import json; from app.agent.market_agent import verify_answer; r=json.load(open('.codex-local/live-e2e.json',encoding='utf-8-sig')); assert r['status']=='completed'; assert len(r['agent_trace'])<=3; assert 1<=r['tool_calls_count']<=6; facts,opinions=verify_answer(r['model_output'],r['evidence']); assert facts==r['facts']; print('Evidence references validated')"
+```
+
+Do not commit these files.
+Review actual tool selection, each displayed value, limitations, language and usefulness
+manually. Check provider metadata actually exists; absent values stay unavailable.
+An error/limit/truncation is a failed run, not evidence of success. Save it for diagnosis.
+Then manually test the dashboard AI button and evidence links against the real result.
+
+## Analytical limitations
+
+A daily price change is not historical volatility; `significant_drop` is a descriptive label.
+`realized_volatility` exists as a pure helper but the agent does not fetch historical series.
+Turnover alone does not establish fraud or future risk. Stress tests are deterministic
+reserve reductions, not forecasts, AMM simulations, slippage or investor-loss estimates.
+Missing security fields are unknown, not a guarantee of safety. Free-model availability varies.
 
 ## Screenshots
 
-### Live Solana market data
+Existing screenshots show earlier market/token/stress functionality, not verification of
+the revised AI. They were not fabricated or regenerated for this change.
 
 ![Market overview](docs/screenshots/02_market_table.png)
-
-### Token intelligence and liquidity stress testing
-
 ![Token analysis and stress testing](docs/screenshots/03_token_stress.png)
 
-## Attribution
+## Submission status
 
-Market data provided by CoinGecko API.
-
-Built for research and educational purposes.
+Add the actual demo and public repository URLs and a real, publicly viewable video up to
+three minutes once available. No placeholder is represented as a working link here.
+Public repository visibility, judge access, video and live AI remain unconfirmed.

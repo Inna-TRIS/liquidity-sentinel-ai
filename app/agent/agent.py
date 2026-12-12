@@ -1,4 +1,4 @@
-﻿"""Minimal tool-calling loop over an OpenRouter-compatible client.
+"""Minimal tool-calling loop over an OpenRouter-compatible client.
 
 The model only *proposes* tool calls. Execution happens locally through
 the allowlisted ToolRegistry, results go back as role="tool" messages,
@@ -14,11 +14,13 @@ market data is never replaced with invented values.
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Any, Mapping, Sequence
 
 from ..errors import InvalidResponseError, LiquiditySentinelError
 from ..api.openrouter import extract_text_content
 from .tools import ToolRegistry
+from ..runtime import deadline_scope, check_deadline, MAX_CONTEXT_BYTES
 
 _SYSTEM_PROMPT = (
     "You are Liquidity Sentinel AI. Use the provided tools for factual "
@@ -65,6 +67,8 @@ def _planned_call(tool_call: Any) -> tuple[str, str, dict[str, Any]]:
         raise InvalidResponseError(
             "Agent tool call had no function name", endpoint="chat/completions"
         )
+    if tool_call.get("type", "function") != "function":
+        raise InvalidResponseError("Unsupported tool call type", endpoint="chat/completions")
     arguments = _parse_arguments(function.get("arguments"))
     return call_id, name, arguments
 
@@ -96,25 +100,51 @@ class ToolCallingAgent:
         self._max_tool_calls = max_tool_calls
 
     def run(self, user_prompt: str, *, extra_messages: Sequence[Mapping[str, Any]] = ()) -> str:
+        self.trace = []
+        try:
+            with deadline_scope():
+                return self._run(user_prompt, extra_messages=extra_messages)
+        except Exception as exc:
+            exc.agent_trace = deepcopy(self.trace)
+            raise
+
+    def _run(self, user_prompt: str, *, extra_messages: Sequence[Mapping[str, Any]] = ()) -> str:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _SYSTEM_PROMPT},
             *extra_messages,
             {"role": "user", "content": user_prompt},
         ]
         tool_calls_made = 0
+        seen_ids = set()
         for _step in range(self._max_steps):
+            check_deadline()
+            context = {"messages": messages, "tools": self._registry.definitions()}
+            if len(json.dumps(context, ensure_ascii=False, allow_nan=False).encode("utf-8")) > MAX_CONTEXT_BYTES:
+                raise InvalidResponseError("Model context size limit exceeded", endpoint="chat/completions")
             response = self._client.chat_completion(
                 messages=messages,
                 model=self._model,
                 tools=self._registry.definitions(),
                 tool_choice="auto",
             )
+            check_deadline()
             choices = response.get("choices") if isinstance(response, Mapping) else None
-            if not choices or not isinstance(choices[0], Mapping):
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], Mapping):
                 raise InvalidResponseError("Agent response contained no choices", endpoint="chat/completions")
+            record = {"round": _step + 1}
+            for key in ("id", "model", "usage"):
+                if key in response:
+                    record[key] = deepcopy(response[key])
+            if "finish_reason" in choices[0]:
+                record["finish_reason"] = choices[0]["finish_reason"]
+            self.trace.append(record)
+            reason = choices[0].get("finish_reason")
+            if reason is not None and reason not in ("stop", "tool_calls", "function_call"):
+                raise InvalidResponseError("Model response did not finish normally: " + str(reason), endpoint="chat/completions")
             message = choices[0].get("message")
             if not isinstance(message, Mapping):
                 raise InvalidResponseError("Agent response contained no message", endpoint="chat/completions")
+            record["assistant_message"] = deepcopy(dict(message))
             raw_tool_calls = message.get("tool_calls")
             if raw_tool_calls is None:
                 raw_tool_calls = []
@@ -131,7 +161,14 @@ class ToolCallingAgent:
                 return content
             # Validate the whole batch (ids, names, JSON arguments) and
             # the total-call bound before executing any tool in it.
+            if _step == self._max_steps - 1:
+                raise LiquiditySentinelError("No model round remains after proposed tools")
             planned = [_planned_call(tool_call) for tool_call in tool_calls]
+            batch_ids = [call[0] for call in planned]
+            if len(set(batch_ids)) != len(batch_ids) or seen_ids.intersection(batch_ids):
+                raise InvalidResponseError("Duplicate tool call id", endpoint="chat/completions")
+            for call_id, name, arguments in planned:
+                self._registry.validate_call(name, arguments)
             if (
                 self._max_tool_calls is not None
                 and tool_calls_made + len(planned) > self._max_tool_calls
@@ -140,15 +177,26 @@ class ToolCallingAgent:
                     f"Agent tool-call limit exceeded: max_tool_calls={self._max_tool_calls}, "
                     f"already_made={tool_calls_made}, requested={len(planned)}"
                 )
+            seen_ids.update(batch_ids)
             messages.append(dict(message))
+            record["executions"] = []
             for call_id, name, arguments in planned:
-                result = self._registry.call(name, arguments)
+                check_deadline()
+                execution = {"id": call_id, "tool": name, "arguments": deepcopy(arguments), "status": "started"}
+                record["executions"].append(execution)
+                try:
+                    result = self._registry.call(name, arguments)
+                    check_deadline()
+                except Exception as exc:
+                    execution.update(status="failed", error_type=type(exc).__name__)
+                    raise
+                execution["status"] = "completed"
                 tool_calls_made += 1
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": call_id,
-                        "content": json.dumps(result),
+                        "content": json.dumps(result, allow_nan=False),
                     }
                 )
         raise LiquiditySentinelError("Tool-calling agent exceeded max_steps without a final answer")

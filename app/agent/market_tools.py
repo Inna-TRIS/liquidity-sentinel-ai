@@ -1,4 +1,4 @@
-﻿"""Real CoinGecko market tools for Liquidity Sentinel AI."""
+"""Real CoinGecko market tools for Liquidity Sentinel AI."""
 
 from __future__ import annotations
 
@@ -98,6 +98,8 @@ def _pool_record(item):
     elif not isinstance(volume, Mapping):
         raise ValueError("Invalid volume data")
 
+    if a.get("name") is not None and not isinstance(a.get("name"), str):
+        raise ValueError("Invalid pool name")
     return {
         "name": a.get("name"),
         "address": _address(a.get("address")),
@@ -160,9 +162,24 @@ def build_market_registry(client: CoinGeckoClient):
             "gt_verified",
         )
 
+        token = {key: a.get(key) for key in fields}
+        for key in ("name", "symbol", "freeze_authority", "mint_authority"):
+            if token[key] is not None and not isinstance(token[key], str):
+                raise ValueError("Invalid token metadata type")
+        for key in ("gt_verified",):
+            if token[key] is not None and not isinstance(token[key], bool):
+                raise ValueError("Invalid token metadata type")
+        if token["is_honeypot"] not in (None, "unknown", True, False) or isinstance(token["is_honeypot"], (int, float)) and not isinstance(token["is_honeypot"], bool):
+            raise ValueError("Invalid honeypot status")
+        for key in ("gt_score", "developer_holding_percentage"):
+            token[key] = _number(token[key], nonnegative=True)
+            if token[key] is not None and token[key] > 100:
+                raise ValueError("Invalid percentage or score")
+        if token["decimals"] is not None and (isinstance(token["decimals"], bool) or not isinstance(token["decimals"], int) or not 0 <= token["decimals"] <= 255):
+            raise ValueError("Invalid token decimals")
         return {
             "network": NETWORK,
-            "token": {key: a.get(key) for key in fields},
+            "token": token,
             "source": SOURCE,
             "retrieved_at_utc": _timestamp(),
         }
@@ -201,47 +218,37 @@ def build_market_registry(client: CoinGeckoClient):
     def analyze_pool(args):
         address = _address(args["pool_address"])
 
-        for item in fetch_pools():
-            if not isinstance(item, Mapping):
-                continue
+        raw = client.get_pool(address, network=NETWORK)
+        if not isinstance(raw, Mapping) or not isinstance(raw.get("data"), Mapping):
+            raise ValueError("Requested pool data unavailable")
+        item = raw["data"]
+        if _attributes(raw).get("address") != address:
+            raise ValueError("Pool address mismatch")
+        pool = _pool_record(item)
+        liquidity = pool["liquidity_usd"]
+        volume = pool["volume_24h_usd"]
 
-            a = item.get("attributes")
+        ratio = None
 
-            if not isinstance(a, Mapping):
-                continue
+        if liquidity is not None and liquidity > 0:
+            if volume is not None:
+                ratio = volume / liquidity
 
-            if a.get("address") != address:
-                continue
+                if not math.isfinite(ratio):
+                    raise ValueError("Invalid turnover ratio")
 
-            pool = _pool_record(item)
-            liquidity = pool["liquidity_usd"]
-            volume = pool["volume_24h_usd"]
-
-            ratio = None
-
-            if liquidity is not None and liquidity > 0:
-                if volume is not None:
-                    ratio = volume / liquidity
-
-                    if not math.isfinite(ratio):
-                        raise ValueError("Invalid turnover ratio")
-
-            return {
-                **pool,
-                "network": NETWORK,
-                "volume_to_reserve_24h": ratio,
-                "source": SOURCE,
-                "retrieved_at_utc": _timestamp(),
-                "scope": "current trending pools",
-                "limitation": (
-                    "Turnover ratio alone does not establish "
-                    "fraud, price impact or future risk."
-                ),
-            }
-
-        raise ValueError(
-            "Requested pool not found in current trending pools"
-        )
+        return {
+            **pool,
+            "network": NETWORK,
+            "volume_to_reserve_24h": ratio,
+            "source": SOURCE,
+            "retrieved_at_utc": _timestamp(),
+            "scope": "exact pool address",
+            "limitation": (
+                "Turnover ratio alone does not establish "
+                "fraud, price impact or future risk."
+            ),
+        }
 
     def schema(properties, required):
         return {
@@ -259,6 +266,7 @@ def build_market_registry(client: CoinGeckoClient):
     registry.register(ToolSpec(
         name="get_solana_token_price",
         handler=token_price,
+        validator=lambda args: _address(args["token_address"]),
         description="Get real Solana token USD price from CoinGecko.",
         parameters=token_schema,
     ))
@@ -266,6 +274,7 @@ def build_market_registry(client: CoinGeckoClient):
     registry.register(ToolSpec(
         name="get_solana_token_info",
         handler=token_info,
+        validator=lambda args: _address(args["token_address"]),
         description="Get real Solana token metadata and risk indicators.",
         parameters=token_schema,
     ))
@@ -275,7 +284,7 @@ def build_market_registry(client: CoinGeckoClient):
         handler=trending_pools,
         description="Get current trending Solana liquidity pools.",
         parameters=schema(
-            {"limit": {"type": "integer"}},
+            {"limit": {"type": "integer", "minimum": 1, "maximum": 20}},
             [],
         ),
     ))
@@ -283,9 +292,10 @@ def build_market_registry(client: CoinGeckoClient):
     registry.register(ToolSpec(
         name="analyze_pool_liquidity",
         handler=analyze_pool,
+        validator=lambda args: _address(args["pool_address"]),
         description=(
             "Calculate volume-to-reserve ratio for a pool "
-            "in the current trending Solana pools."
+            "by its exact Solana address."
         ),
         parameters=schema(
             {"pool_address": {"type": "string"}},

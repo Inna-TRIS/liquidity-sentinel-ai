@@ -1,10 +1,10 @@
-﻿"""Deterministic risk research tools."""
+"""Deterministic risk research tools."""
 
 from __future__ import annotations
 
 from ..analytics.core import classify_price_change_24h
 from ..stress.stress import apply_shock, DEFAULT_SCENARIOS
-from .market_tools import build_market_registry
+from .market_tools import build_market_registry, _address
 from .tools import ToolSpec
 
 
@@ -91,6 +91,7 @@ def build_risk_registry(client):
     registry.register(ToolSpec(
         name="analyze_token_price",
         handler=analyze_token_price,
+        validator=lambda args: _address(args["token_address"]),
         description=(
             "Classify a real Solana token's 24h price change."
         ),
@@ -107,8 +108,9 @@ def build_risk_registry(client):
     registry.register(ToolSpec(
         name="stress_test_pool",
         handler=stress_test_pool,
+        validator=lambda args: _address(args["pool_address"]),
         description=(
-            "Simulate reserve reduction for a current trending "
+            "Simulate reserve reduction for an exact-address "
             "Solana liquidity pool. Use default scenarios or "
             "a custom liquidity drop between 0 and 100 percent."
         ),

@@ -1,4 +1,4 @@
-﻿"""Normalize external payloads into small typed records.
+"""Normalize external payloads into small typed records.
 
 Supported shapes are handled defensively; unknown fields are ignored and
 missing required numeric values raise ValueError naming the field. No
@@ -15,9 +15,11 @@ from typing import Any, Mapping
 def _to_float(value: Any, field_name: str) -> float | None:
     if value is None:
         return None
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"Field {field_name!r} is not a numeric value")
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"Field {field_name!r} is not a number: {value!r}") from None
     if not math.isfinite(number):
         raise ValueError(f"Field {field_name!r} is not finite")

@@ -1,59 +1,36 @@
-﻿# Long Tail Builder Kit Integration
+# Long Tail Builder Kit integration
 
-## Project
+Liquidity Sentinel AI is a request-driven Solana research agent in the AI Agents track.
+It uses Python standard library clients and direct CoinGecko Pro REST, not MCP.
+No global skills, MCP servers or extra runtime dependencies are required.
 
-Liquidity Sentinel AI
-Competition track: AI Agents
+## Implemented
 
-## Official resources
+- Six registered production tools: token price, token info, trending pools,
+  exact-address pool liquidity, rule-based daily price change, illustrative reserve shocks.
+- Official exact pool endpoint: `GET /onchain/networks/solana/pools/{address}`.
+  Reference: https://docs.coingecko.com/reference/pool-address
+- OpenRouter-compatible tool conversation: at most three model requests and six tools.
+- Evidence IDs and scalar JSON-pointer references. Values are copied from tool results.
+- Strict local validation of the model's JSON report; unsupported/unstructured output fails.
+- Unverified model interpretation is separate from source data. No prewritten analysis fallback.
+- Provider metadata and tool sequence returned on success and expected failures.
+- Persistent API-attempt counters, bounded HTTP responses/context, deadline and admission control.
 
+## Verification boundary
+
+Automated offline tests use explicitly synthetic market/model fixtures.
+They do not establish current CoinGecko availability or real model research quality.
+A live end-to-end run after these changes has NOT been performed.
+See README for the separately authorized live procedure and deployment settings.
+No quota was spent to inspect the official documentation.
+
+## Official references
+
+- https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/
 - https://faint-thicket-5vqq.here.now/
-- https://github.com/coingecko/skills
+- https://faint-thicket-5vqq.here.now/recipes/market-agent/
 - https://docs.coingecko.com/
-- https://mcp.solana.com/
-- https://github.com/solana-foundation/solana-dev-skill
+- https://openrouter.ai/openrouter/free
 
-## Development components
-
-- CoinGecko MCP
-- CoinGecko Docs MCP
-- CoinGecko Agent Skill
-- Solana MCP
-- Solana Developer Skill
-
-## Runtime integration
-
-Liquidity Sentinel AI uses direct CoinGecko Pro REST API calls.
-
-Verified capabilities:
-
-- API connectivity
-- Solana token prices
-- Trending liquidity pools
-- Token metadata
-- Invalid address handling
-
-## Planned integration
-
-1. Register real market data tools in the agent.
-2. Connect analytical calculations.
-3. Connect liquidity stress scenarios.
-4. Verify real AI tool calling.
-5. Evaluate optional MCP and skill integration.
-
-## Isolation policy
-
-All project configuration must remain inside
-D:\Liquidity_Sentinel_AI.
-
-No global installations or configuration changes.
-Never expose API credentials.
-
-## Current status
-
-Direct REST API integration: verified.
-MCP and agent skills: not installed.
-Live AI agent verification: pending.
-OpenRouter free request quota: exhausted.
-
-Market data provided by CoinGecko API.
+Market data attribution: Powered by CoinGecko API.

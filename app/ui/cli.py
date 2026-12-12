@@ -23,7 +23,7 @@ from ..agent.risk_tools import build_risk_registry
 from ..config import Settings
 from ..data import normalize_onchain_token_price
 from ..errors import ApiError, ConfigurationError, LiquiditySentinelError
-from ..logging_setup import configure_logging, redact_secrets
+from ..logging_setup import configure_logging, redact_secrets, redact_data
 
 logger = logging.getLogger(__name__)
 
@@ -194,14 +194,16 @@ def cmd_market_analyze(settings, prompt):
             model=settings.openrouter_model,
         )
 
-        print(_redacted(
-            json.dumps(result, indent=2, allow_nan=False),
-            settings,
-        ))
+        print(json.dumps(redact_data(result, (settings.openrouter_api_key, settings.coingecko_api_key)), indent=2, allow_nan=False))
 
         return 0
 
     except (LiquiditySentinelError, ValueError) as exc:
+        if hasattr(exc, "agent_trace"):
+            data = {"status": "failed", "error": str(exc), "agent_trace": exc.agent_trace,
+                    "evidence": getattr(exc, "evidence", [])}
+            print(json.dumps(redact_data(data, (settings.openrouter_api_key, settings.coingecko_api_key)),
+                             indent=2, allow_nan=False))
         print(_redacted(exc, settings), file=sys.stderr)
         return 1
 

@@ -13,3 +13,28 @@ htmlcov/
 logs/
 *.log
 docs/screenshots/archive/
+
+api_budget.sqlite3*
+
+# Private environment variants; only the sanitized template is versioned.
+.env.*
+!.env.example
+# SQLite state, rollback journals and WAL/SHM files.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+# Private key containers and conventional SSH private-key names.
+*.key
+*.pem
+*.p12
+*.pfx
+*.p8
+*.pk8
+*.pkcs8
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519

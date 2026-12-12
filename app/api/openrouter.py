@@ -11,10 +11,11 @@ of pretending a call succeeded.
 
 from __future__ import annotations
 
-import os
 from typing import Any, Mapping, Sequence
 
 from ..errors import ConfigurationError, InvalidResponseError
+from ..runtime import MAX_OUTPUT_TOKENS, MAX_CONTEXT_BYTES
+import json
 from ._http import Transport, default_transport, request_json
 
 
@@ -51,7 +52,7 @@ class OpenRouterClient:
         base_url: str = "https://openrouter.ai/api/v1",
         timeout: float = 30.0,
         transport: Transport | None = None,
-        max_retries: int = 1,
+        max_retries: int = 0,
         retry_delay_seconds: float = 0.5,
         http_referer: str | None = None,
         title: str | None = None,
@@ -137,18 +138,12 @@ class OpenRouterClient:
         max_tokens: int | None = None,
     ) -> dict[str, Any]:
         """POST /chat/completions and return the parsed response object."""
-        if os.environ.get("LIQUIDITY_API_BUDGET_DB"):
-            if model != "openrouter/free":
-                raise ConfigurationError(
-                    "Only the free OpenRouter model router is allowed"
-                )
-
-            if max_tokens is None:
-                max_tokens = 2048
-            elif not 1 <= max_tokens <= 2048:
-                raise ConfigurationError(
-                    "Maximum token budget is 2048"
-                )
+        if model != "openrouter/free":
+            raise ConfigurationError("Only the free OpenRouter model router is allowed")
+        if max_tokens is None:
+            max_tokens = MAX_OUTPUT_TOKENS
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= MAX_OUTPUT_TOKENS:
+            raise ConfigurationError("Maximum token budget is 2048")
 
         payload: dict[str, Any] = {
             "model": model,
@@ -162,6 +157,8 @@ class OpenRouterClient:
             payload["temperature"] = temperature
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        if len(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")) > MAX_CONTEXT_BYTES:
+            raise InvalidResponseError("Model context size limit exceeded", endpoint="chat/completions")
         result = self._request("POST", "chat/completions", payload)
         if not isinstance(result, dict) or not isinstance(result.get("choices"), list):
             raise InvalidResponseError("OpenRouter chat response did not contain choices", endpoint="chat/completions")
