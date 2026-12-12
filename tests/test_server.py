@@ -1,0 +1,379 @@
+"""Offline HTTP and security tests for the local dashboard."""
+
+import json
+import re
+import threading
+import unittest
+
+from http.client import HTTPConnection
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from app.ui import server as web
+from app.api.coingecko import CoinGeckoClient
+
+
+SOL = "So11111111111111111111111111111111111111112"
+
+
+class DashboardServerTests(unittest.TestCase):
+
+    def setUp(self):
+        self.settings = SimpleNamespace(
+            coingecko_api_key="test-secret-coingecko",
+            openrouter_api_key="test-secret-openrouter",
+            openrouter_model="openrouter/free",
+        )
+
+        self.market = Mock(spec=CoinGeckoClient)
+
+        self.market.get_trending_pools.return_value = {
+            "data": [{
+                "attributes": {
+                    "name": "Test pool",
+                    "address": SOL,
+                    "reserve_in_usd": "10000",
+                    "volume_usd": {"h24": "50000"},
+                }
+            }]
+        }
+
+        self.market.get_solana_token_price.return_value = {
+            "data": {
+                "attributes": {
+                    "token_prices": {SOL: "50"}
+                }
+            }
+        }
+
+        self.market.get_token_info.return_value = {
+            "data": {
+                "attributes": {
+                    "address": SOL,
+                    "name": "Wrapped SOL",
+                    "symbol": "SOL",
+                }
+            }
+        }
+
+        patcher = patch.object(
+            web,
+            "_coingecko_client",
+            return_value=self.market,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        patcher = patch.object(web, "_openrouter_client")
+        self.ai = patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.server = web.create_server(
+            self.settings,
+            port=0,
+            enable_ai=False,
+        )
+
+        self.port = self.server.server_port
+        self.origin = f"http://127.0.0.1:{self.port}"
+
+        self.thread = threading.Thread(
+            target=self.server.serve_forever,
+            kwargs={"poll_interval": 0.01},
+            daemon=True,
+        )
+        self.thread.start()
+        self.addCleanup(self.stop_server)
+
+        status, headers, body = self.request("GET", "/")
+
+        self.assertEqual(status, 200)
+
+        match = re.search(
+            r'const sessionToken = "([^"]+)";',
+            body,
+        )
+        self.assertIsNotNone(match)
+        self.token = match.group(1)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.thread.join(timeout=3)
+        self.server.server_close()
+
+    def request(self, method, path, body=None, headers=None):
+        conn = HTTPConnection(
+            "127.0.0.1",
+            self.port,
+            timeout=5,
+        )
+
+        try:
+            conn.request(
+                method,
+                path,
+                body=body,
+                headers=headers or {},
+            )
+
+            response = conn.getresponse()
+
+            return (
+                response.status,
+                dict(response.getheaders()),
+                response.read().decode("utf-8"),
+            )
+
+        finally:
+            conn.close()
+
+    def post(self, path, payload, overrides=None, raw=None):
+        headers = {
+            "Origin": self.origin,
+            "X-Session-Token": self.token,
+            "Content-Type": "application/json",
+        }
+
+        headers.update(overrides or {})
+
+        status, _, body = self.request(
+            "POST",
+            path,
+            body=json.dumps(payload) if raw is None else raw,
+            headers=headers,
+        )
+
+        return status, json.loads(body)
+
+    def test_dashboard_and_security_headers(self):
+        status, headers, body = self.request("GET", "/")
+
+        self.assertEqual(status, 200)
+        self.assertIn("Liquidity Sentinel AI", body)
+        self.assertNotIn("__SESSION_TOKEN__", body)
+        self.assertNotIn("test-secret-coingecko", body)
+        self.assertNotIn("test-secret-openrouter", body)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertIn("Content-Security-Policy", headers)
+
+    def test_unknown_route(self):
+        status, _, _ = self.request("GET", "/unknown")
+        self.assertEqual(status, 404)
+
+    def test_invalid_host_rejected(self):
+        status, _, _ = self.request(
+            "GET",
+            "/",
+            headers={"Host": "invalid.example"},
+        )
+        self.assertEqual(status, 403)
+
+    def test_invalid_origin_rejected(self):
+        status, _ = self.post(
+            "/api/scan",
+            {"limit": 1},
+            {"Origin": "https://invalid.example"},
+        )
+        self.assertEqual(status, 403)
+        self.market.get_trending_pools.assert_not_called()
+
+    def test_invalid_session_rejected(self):
+        status, _ = self.post(
+            "/api/scan",
+            {"limit": 1},
+            {"X-Session-Token": "invalid"},
+        )
+        self.assertEqual(status, 403)
+        self.market.get_trending_pools.assert_not_called()
+
+    def test_wrong_content_type_rejected(self):
+        status, _ = self.post(
+            "/api/scan",
+            {},
+            {"Content-Type": "text/plain"},
+        )
+        self.assertEqual(status, 415)
+
+    def test_invalid_json_rejected(self):
+        status, _ = self.post(
+            "/api/scan",
+            {},
+            raw="{invalid",
+        )
+        self.assertEqual(status, 400)
+
+    def test_valid_market_scan(self):
+        status, result = self.post(
+            "/api/scan",
+            {"limit": 1},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["pools"]), 1)
+        self.assertEqual(
+            result["pools"][0]["liquidity_usd"],
+            10000.0,
+        )
+
+    def test_invalid_market_limit(self):
+        status, _ = self.post(
+            "/api/scan",
+            {"limit": 999},
+        )
+        self.assertEqual(status, 400)
+        self.market.get_trending_pools.assert_not_called()
+
+    def test_token_analysis(self):
+        status, result = self.post(
+            "/api/token",
+            {"token_address": SOL},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            result["price_analysis"]["price_usd"],
+            50.0,
+        )
+        self.assertEqual(
+            result["token_info"]["token"]["address"],
+            SOL,
+        )
+
+    def test_stress_calculation(self):
+        status, result = self.post(
+            "/api/stress",
+            {
+                "pool_address": SOL,
+                "liquidity_drop_pct": 35,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertAlmostEqual(
+            result["scenarios"][0]["stressed_liquidity_usd"],
+            6500.0,
+        )
+        self.assertFalse(result["is_forecast"])
+
+    def test_disabled_ai_does_not_call_provider(self):
+        status, _ = self.post(
+            "/api/analyze",
+            {"prompt": "Analyze SOL"},
+        )
+        self.assertEqual(status, 503)
+        self.ai.assert_not_called()
+
+
+    def test_enabled_ai_end_to_end(self):
+        model = self.ai.return_value
+
+        model.chat_completion.side_effect = [
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "test_call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "get_solana_token_price",
+                                "arguments": json.dumps({
+                                    "token_address": SOL
+                                }),
+                            },
+                        }],
+                    }
+                }]
+            },
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "Test SOL price: 50 USD.",
+                    }
+                }]
+            },
+        ]
+
+        enabled = web.create_server(
+            self.settings,
+            port=0,
+            enable_ai=True,
+        )
+
+        thread = threading.Thread(
+            target=enabled.serve_forever,
+            kwargs={"poll_interval": 0.01},
+            daemon=True,
+        )
+
+        previous = (self.port, self.origin, self.token)
+
+        thread.start()
+
+        try:
+            self.port = enabled.server_port
+            self.origin = f"http://127.0.0.1:{self.port}"
+
+            status, _, body = self.request("GET", "/")
+            self.assertEqual(status, 200)
+
+            match = re.search(
+                r'const sessionToken = "([^"]+)";',
+                body,
+            )
+
+            self.assertIsNotNone(match)
+            self.token = match.group(1)
+
+            status, _ = self.post(
+                "/api/analyze",
+                {"prompt": "   "},
+            )
+
+            self.assertEqual(status, 400)
+            self.ai.assert_not_called()
+
+            status, result = self.post(
+                "/api/analyze",
+                {"prompt": "Analyze SOL price"},
+            )
+
+            self.assertEqual(status, 200)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["tool_calls_count"], 1)
+
+            self.assertEqual(
+                result["analysis"],
+                "Test SOL price: 50 USD.",
+            )
+
+            evidence = result["evidence"][0]
+
+            self.assertEqual(
+                evidence["tool"],
+                "get_solana_token_price",
+            )
+
+            self.assertEqual(
+                evidence["result"]["price_usd"],
+                50.0,
+            )
+
+            self.assertEqual(
+                model.chat_completion.call_count,
+                2,
+            )
+
+            self.market.get_solana_token_price.assert_called_once_with(
+                SOL
+            )
+
+        finally:
+            self.port, self.origin, self.token = previous
+            enabled.shutdown()
+            thread.join(timeout=3)
+            enabled.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

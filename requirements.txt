@@ -1,0 +1,2 @@
+﻿# Stage 01 uses only the Python standard library (urllib, json, unittest).
+# No third-party packages are required and no global packages should be installed.

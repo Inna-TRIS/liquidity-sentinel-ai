@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquidity Sentinel AI</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: #0b1120;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    padding: 28px 5%;
+    background: #111c30;
+    border-bottom: 1px solid #26354d;
+}
+
+h1 {
+    margin: 0;
+    color: #55dbc0;
+    font-size: 30px;
+}
+
+h2 {
+    font-size: 19px;
+    margin-top: 0;
+}
+
+.subtitle {
+    color: #94a3b8;
+    margin-top: 8px;
+}
+
+main {
+    max-width: 1500px;
+    margin: auto;
+    padding: 24px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 18px;
+}
+
+.panel {
+    background: #111c30;
+    border: 1px solid #26354d;
+    border-radius: 12px;
+    padding: 22px;
+    margin-bottom: 18px;
+}
+
+.metric {
+    color: #55dbc0;
+    font-size: 28px;
+    font-weight: bold;
+}
+
+button {
+    background: #55dbc0;
+    color: #0b1120;
+    border: 0;
+    border-radius: 7px;
+    padding: 12px 18px;
+    cursor: pointer;
+    font-weight: bold;
+    margin: 8px 0;
+}
+
+button:hover {
+    background: #8cebd9;
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: wait;
+}
+
+input, select, textarea {
+    background: #0b1120;
+    color: #e2e8f0;
+    border: 1px solid #364863;
+    border-radius: 7px;
+    padding: 12px;
+    width: 100%;
+    margin: 8px 0;
+    font: inherit;
+}
+
+textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 13px;
+    text-align: left;
+    border-bottom: 1px solid #26354d;
+}
+
+th {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #0b1120;
+    padding: 15px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#status {
+    color: #94a3b8;
+    margin-bottom: 20px;
+}
+
+footer {
+    text-align: center;
+    color: #94a3b8;
+    padding: 24px;
+    font-size: 13px;
+}
+
+.result-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 14px 0;
+}
+
+.result-card {
+    padding: 14px;
+    background: #0b1120;
+    border: 1px solid #26354d;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+
+.result-label {
+    color: #94a3b8;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+
+.result-value {
+    color: #55dbc0;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.result-note {
+    color: #94a3b8;
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.result-positive { color: #55dbc0; }
+.result-negative { color: #ef7777; }
+.result-neutral { color: #e2e8f0; }
+
+.reserve-bar {
+    display: flex;
+    height: 26px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #26354d;
+    margin: 15px 0;
+}
+
+.reserve-remaining { background: #55dbc0; }
+.reserve-reduction { background: #dc6262; }
+
+details {
+    margin-top: 16px;
+}
+
+summary {
+    color: #94a3b8;
+    cursor: pointer;
+}
+
+.chart-row {
+    margin: 14px 0;
+}
+
+.chart-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.chart-track {
+    background: #26354d;
+    height: 12px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.chart-fill {
+    background: #55dbc0;
+    height: 100%;
+}
+
+.market-sort {
+    max-width: 340px;
+    margin: 12px 0;
+}
+
+.market-chart {
+    background: #0b1120;
+    border: 1px solid #26354d;
+    border-radius: 8px;
+    padding: 16px;
+    margin: 16px 0;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>LIQUIDITY SENTINEL AI</h1>
+    <div class="subtitle">
+        Solana Market Intelligence &amp; Risk Research
+    </div>
+<div style="max-width:220px;margin-top:15px">
+    <label for="languageSelect">Language</label>
+    <select id="languageSelect">
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+    </select>
+</div>
+</header>
+
+<main>
+
+<div id="status" role="status">Ready to request market data.</div>
+
+<div class="grid">
+
+    <section class="panel">
+        <h2>Registered Tools</h2>
+        <div class="metric">06</div>
+    </section>
+
+    <section class="panel">
+        <h2>Network</h2>
+        <div class="metric">SOLANA</div>
+    </section>
+
+    <section class="panel">
+        <h2>Data Source</h2>
+        <div class="metric">CoinGecko</div>
+    </section>
+
+</div>
+
+<section class="panel">
+
+    <h2>Market Overview</h2>
+
+    <button id="scanBtn">Scan Live Market</button>
+
+    <div id="marketSummary"></div>
+
+    <div id="marketChart" class="market-chart" hidden>
+        <h2>Volume / Reserves - Top 5</h2>
+        <div id="chartRows"></div>
+        <p class="result-note">
+            High turnover alone does not establish market risk.
+        </p>
+    </div>
+
+    <div class="market-sort">
+        <label for="marketSort">Sort pools by</label>
+        <select id="marketSort">
+            <option value="trending">Trending order</option>
+            <option value="liquidity">Highest liquidity</option>
+            <option value="volume">Highest 24h volume</option>
+            <option value="ratio">Highest volume / reserves</option>
+        </select>
+    </div>
+
+    <div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Pool</th>
+                <th>Liquidity</th>
+                <th>24h Volume</th>
+                <th>Volume / Reserves</th>
+            </tr>
+        </thead>
+        <tbody id="poolRows"></tbody>
+    </table>
+    </div>
+
+    <p id="marketTime" class="subtitle">
+        No market data loaded.
+    </p>
+
+</section>
+
+<div class="grid">
+
+<section class="panel">
+
+    <h2>Token Intelligence</h2>
+
+    <label for="tokenAddress">Solana token address</label>
+
+    <input id="tokenAddress"
+        value="So11111111111111111111111111111111111111112">
+
+    <button id="tokenBtn">Analyze Token</button>
+
+    <div id="tokenResult">Awaiting request.</div>
+
+</section>
+
+<section class="panel">
+
+    <h2>Liquidity Stress Test</h2>
+
+    <label for="poolSelect">Select a scanned pool</label>
+
+    <select id="poolSelect">
+        <option value="">Scan the market first</option>
+    </select>
+
+    <label for="shock">Liquidity reduction (%)</label>
+
+    <input id="shock" type="number"
+           min="0" max="100" value="35">
+
+    <button id="stressBtn">Run Stress Test</button>
+
+    <div id="stressResult">Awaiting request.</div>
+
+</section>
+
+</div>
+
+<section class="panel">
+
+    <h2>AI Market Analyst</h2>
+
+    <label for="prompt">Research request</label>
+
+    <textarea id="prompt">Analyze trending Solana liquidity pools and explain potential risk indicators using real market data.</textarea>
+
+    <button id="aiBtn">Run AI Analysis</button>
+
+    <pre id="aiResult">Awaiting AI analysis.</pre>
+
+    <details>
+        <summary>Market evidence</summary>
+        <pre id="evidence">No evidence collected.</pre>
+    </details>
+
+</section>
+
+</main>
+
+<footer>
+    Data by CoinGecko API |
+    Research and educational purposes |
+    Stress scenarios are not predictions
+</footer>
+
+<script>
+const sessionToken = "__SESSION_TOKEN__";
+
+const el = id => document.getElementById(id);
+
+function money(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return t("Unavailable");
+    }
+
+    return value.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2
+    });
+}
+
+async function request(path, payload) {
+    const response = await fetch(path, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Session-Token": sessionToken
+        },
+        body: JSON.stringify(payload)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.error || t("Request failed"));
+    }
+
+    return result;
+}
+
+async function execute(button, action) {
+    button.disabled = true;
+    setUiText("status", "Processing request...");
+
+    try {
+        await action();
+        setUiText("status", "Request completed.");
+    } catch (error) {
+        setUiText("status", "Error: ", error.message);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
+let marketPools = [];
+
+function poolRatio(pool) {
+    if (
+        !Number.isFinite(pool.liquidity_usd) ||
+        pool.liquidity_usd <= 0 ||
+        !Number.isFinite(pool.volume_24h_usd)
+    ) {
+        return null;
+    }
+
+    const ratio =
+        pool.volume_24h_usd / pool.liquidity_usd;
+
+    return Number.isFinite(ratio) ? ratio : null;
+}
+
+function renderMarketSummary() {
+    const target = el("marketSummary");
+
+    target.replaceChildren();
+
+    const grid = makeNode("div", "result-grid");
+
+    const liquidity = marketPools
+        .map(p => p.liquidity_usd)
+        .filter(Number.isFinite);
+
+    const volume = marketPools
+        .map(p => p.volume_24h_usd)
+        .filter(Number.isFinite);
+
+    addCard(
+        grid,
+        t("Sample pools"),
+        marketPools.length
+    );
+
+    addCard(
+        grid,
+        t("Known sample liquidity"),
+        liquidity.length
+            ? money(liquidity.reduce((a, b) => a + b, 0))
+            : t("Unavailable")
+    );
+
+    addCard(
+        grid,
+        t("Known sample 24h volume"),
+        volume.length
+            ? money(volume.reduce((a, b) => a + b, 0))
+            : t("Unavailable")
+    );
+
+    target.appendChild(grid);
+
+    target.appendChild(makeNode(
+        "p",
+        "result-note",
+        t("Liquidity available for ") +
+        liquidity.length + "/" + marketPools.length +
+        t(" pools; volume available for ") +
+        volume.length + "/" + marketPools.length +
+        t(". Sample totals, not the entire Solana market.")
+    ));
+}
+
+function renderMarketChart() {
+    const target = el("chartRows");
+
+    target.replaceChildren();
+
+    const ranked = marketPools
+        .map(pool => ({
+            pool,
+            ratio: poolRatio(pool)
+        }))
+        .filter(item => Number.isFinite(item.ratio))
+        .sort((a, b) => b.ratio - a.ratio)
+        .slice(0, 5);
+
+    el("marketChart").hidden = ranked.length === 0;
+
+    if (!ranked.length) return;
+
+    const maximum = ranked[0].ratio;
+
+    for (const item of ranked) {
+        const row = makeNode("div", "chart-row");
+        const label = makeNode("div", "chart-label");
+
+        label.append(
+            makeNode(
+                "span",
+                "",
+                item.pool.name || item.pool.address
+            ),
+            makeNode(
+                "strong",
+                "",
+                item.ratio.toFixed(2) + "x"
+            )
+        );
+
+        const track = makeNode("div", "chart-track");
+        const fill = makeNode("div", "chart-fill");
+
+        const width = maximum > 0
+            ? item.ratio / maximum * 100
+            : 0;
+
+        fill.style.width =
+            Math.min(100, Math.max(0, width)) + "%";
+
+        track.appendChild(fill);
+        row.append(label, track);
+        target.appendChild(row);
+    }
+}
+
+function renderMarketTable() {
+    const target = el("poolRows");
+
+    target.replaceChildren();
+
+    const pools = [...marketPools];
+    const order = el("marketSort").value;
+
+    function score(pool) {
+        let value;
+
+        if (order === "liquidity") {
+            value = pool.liquidity_usd;
+        } else if (order === "volume") {
+            value = pool.volume_24h_usd;
+        } else {
+            value = poolRatio(pool);
+        }
+
+        return Number.isFinite(value)
+            ? value
+            : -Infinity;
+    }
+
+    if (order !== "trending") {
+        pools.sort((a, b) => {
+            const x = score(a);
+            const y = score(b);
+
+            return x === y ? 0 : x > y ? -1 : 1;
+        });
+    }
+
+    for (const pool of pools) {
+        const row = document.createElement("tr");
+        const ratio = poolRatio(pool);
+
+        const values = [
+            pool.name || pool.address,
+            money(pool.liquidity_usd),
+            money(pool.volume_24h_usd),
+            ratio === null
+                ? t("Unavailable")
+                : ratio.toFixed(2) + "x"
+        ];
+
+        for (const value of values) {
+            row.appendChild(makeNode("td", "", value));
+        }
+
+        target.appendChild(row);
+    }
+}
+
+el("marketSort").onchange = renderMarketTable;
+
+el("scanBtn").onclick = function () {
+    execute(this, async () => {
+        const data = await request(
+            "/api/scan",
+            {limit: 10}
+        );
+
+        marketPools = data.pools;
+        marketLoaded = true;
+
+        const select = el("poolSelect");
+        const previous = select.value;
+
+        select.replaceChildren();
+
+        for (const pool of marketPools) {
+            const option = document.createElement("option");
+
+            option.value = pool.address;
+            option.textContent =
+                pool.name || pool.address;
+
+            select.appendChild(option);
+        }
+
+        if (!marketPools.length) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = t("No pools available");
+            select.appendChild(option);
+        }
+
+        if (marketPools.some(p => p.address === previous)) {
+            select.value = previous;
+        }
+
+        renderMarketSummary();
+        renderMarketChart();
+        renderMarketTable();
+
+        setUiText("marketTime", "Retrieved at: ", data.retrieved_at_utc);
+    });
+};
+
+function displayValue(value) {
+    if (value === null || value === undefined) {
+        return t("Unavailable");
+    }
+
+    if (value === true) return t("Yes");
+    if (value === false) return t("No");
+
+    return t(String(value));
+}
+
+function makeNode(tag, className, content) {
+    const node = document.createElement(tag);
+
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = content;
+
+    return node;
+}
+
+function addCard(parent, label, value, tone = "") {
+    const card = makeNode("div", "result-card");
+
+    card.appendChild(
+        makeNode("div", "result-label", label)
+    );
+
+    card.appendChild(
+        makeNode(
+            "div",
+            "result-value " + tone,
+            displayValue(value)
+        )
+    );
+
+    parent.appendChild(card);
+}
+
+function addRawData(parent, data) {
+    const details = document.createElement("details");
+
+    details.appendChild(
+        makeNode("summary", "", t("View raw market data"))
+    );
+
+    details.appendChild(
+        makeNode("pre", "", JSON.stringify(data, null, 2))
+    );
+
+    parent.appendChild(details);
+}
+
+function percent(value) {
+    if (!Number.isFinite(value)) return t("Unavailable");
+
+    return (value > 0 ? "+" : "") + value.toFixed(2) + "%";
+}
+
+function tokenMoney(value) {
+    if (!Number.isFinite(value)) return t("Unavailable");
+
+    return "$" + value.toLocaleString("en-US", {
+        maximumSignificantDigits: 8
+    });
+}
+
+function renderToken(data) {
+    lastResults.tokenResult = data;
+    uiMessages.delete("tokenResult");
+    const target = el("tokenResult");
+    const price = data.price_analysis;
+    const token = data.token_info.token;
+
+    target.replaceChildren();
+
+    target.appendChild(
+        makeNode(
+            "h2",
+            "",
+            (token.name || t("Unknown token")) +
+            " (" + (token.symbol || "?") + ")"
+        )
+    );
+
+    const grid = makeNode("div", "result-grid");
+
+    addCard(grid, t("USD price"), tokenMoney(price.price_usd));
+
+    addCard(
+        grid,
+        t("24h price change"),
+        percent(price.price_change_percentage_24h),
+        price.price_change_percentage_24h < 0
+            ? "result-negative"
+            : "result-neutral"
+    );
+
+    addCard(
+        grid,
+        t("24h price classification"),
+        t(price.price_change_label.replaceAll("_", " ")),
+        "result-neutral"
+    );
+
+    addCard(
+        grid,
+        t("GT Score"),
+        Number.isFinite(token.gt_score)
+            ? token.gt_score.toFixed(2)
+            : t("Unavailable")
+    );
+
+    addCard(grid, t("GT Verified"), token.gt_verified);
+    addCard(grid, t("Freeze authority"), token.freeze_authority);
+    addCard(grid, t("Mint authority"), token.mint_authority);
+    addCard(grid, t("Honeypot status"), token.is_honeypot);
+
+    addCard(
+        grid,
+        t("Developer holding (%)"),
+        token.developer_holding_percentage
+    );
+
+    target.appendChild(grid);
+
+    target.appendChild(
+        makeNode(
+            "p",
+            "result-note",
+            t("Data by CoinGecko API. Retrieved: ") +
+            price.retrieved_at_utc
+        )
+    );
+
+    target.appendChild(
+        makeNode(
+            "p",
+            "result-note",
+            t(price.limitation) +
+            t(" Token indicators do not guarantee safety.")
+        )
+    );
+
+    addRawData(target, data);
+}
+
+function renderStress(data) {
+    lastResults.stressResult = data;
+    uiMessages.delete("stressResult");
+    const target = el("stressResult");
+
+    target.replaceChildren();
+
+    target.appendChild(
+        makeNode("h2", "", data.pool_name || data.pool_address)
+    );
+
+    const baseGrid = makeNode("div", "result-grid");
+
+    addCard(
+        baseGrid,
+        t("Initial reserves"),
+        money(data.base_liquidity_usd)
+    );
+
+    target.appendChild(baseGrid);
+
+    for (const scenario of data.scenarios) {
+        const drop = Math.min(
+            100,
+            Math.max(0, -scenario.liquidity_change_pct)
+        );
+
+        target.appendChild(
+            makeNode(
+                "p",
+                "",
+                t("Simulated reserve reduction: ") +
+                drop.toFixed(2) + "%"
+            )
+        );
+
+        const bar = makeNode("div", "reserve-bar");
+
+        const remaining = makeNode(
+            "div",
+            "reserve-remaining"
+        );
+
+        const reduced = makeNode(
+            "div",
+            "reserve-reduction"
+        );
+
+        remaining.style.width = (100 - drop) + "%";
+        reduced.style.width = drop + "%";
+
+        bar.append(remaining, reduced);
+        target.appendChild(bar);
+
+        const grid = makeNode("div", "result-grid");
+
+        addCard(
+            grid,
+            t("Remaining reserves"),
+            money(scenario.stressed_liquidity_usd),
+            "result-positive"
+        );
+
+        addCard(
+            grid,
+            t("Reserve reduction"),
+            money(scenario.reserve_reduction_usd),
+            "result-negative"
+        );
+
+        target.appendChild(grid);
+    }
+
+    target.appendChild(
+        makeNode(
+            "p",
+            "result-note",
+            t("Data by CoinGecko API. Retrieved: ") +
+            data.retrieved_at_utc
+        )
+    );
+
+    target.appendChild(
+        makeNode("p", "result-note", t(data.limitation))
+    );
+
+    addRawData(target, data);
+}
+
+el("tokenBtn").onclick = function () {
+    execute(this, async () => {
+        const target = el("tokenResult");
+        delete lastResults[target.id];
+        setUiText(target.id, "Loading...");
+
+        try {
+            const result = await request("/api/token", {
+                token_address: el("tokenAddress").value.trim()
+            });
+
+            renderToken(result);
+        } catch (error) {
+            delete lastResults[target.id];
+            setUiText(target.id, "Error: ", error.message);
+            throw error;
+        }
+    });
+};
+
+el("stressBtn").onclick = function () {
+    execute(this, async () => {
+        const target = el("stressResult");
+        delete lastResults[target.id];
+        setUiText(target.id, "Loading...");
+
+        try {
+            const address = el("poolSelect").value;
+
+            if (!address) {
+                throw new Error(t("Select a pool first."));
+            }
+
+            const value = el("shock").value.trim();
+            const shock = Number(value);
+
+            if (!value || !Number.isFinite(shock) ||
+                shock < 0 || shock > 100) {
+                throw new Error(t("Enter a value from 0 to 100."));
+            }
+
+            const result = await request("/api/stress", {
+                pool_address: address,
+                liquidity_drop_pct: shock
+            });
+
+            renderStress(result);
+        } catch (error) {
+            delete lastResults[target.id];
+            setUiText(target.id, "Error: ", error.message);
+            throw error;
+        }
+    });
+};
+
+
+el("aiBtn").onclick = function () {
+    execute(this, async () => {
+        setUiText("aiResult", "Analyzing...");
+        setUiText("evidence", "No evidence collected.");
+
+        try {
+            const result = await request("/api/analyze", {
+                prompt: el("prompt").value.trim()
+            });
+
+            uiMessages.delete("aiResult");
+            uiMessages.delete("evidence");
+
+            el("aiResult").textContent = result.analysis;
+            el("evidence").textContent =
+                JSON.stringify(result.evidence, null, 2);
+
+        } catch (error) {
+            setUiText("aiResult", "Error: ", error.message);
+            throw error;
+        }
+    });
+};
+
+const translations = {"Language": "\u042f\u0437\u044b\u043a", "Solana Market Intelligence & Risk Research": "\u0410\u043d\u0430\u043b\u0438\u0442\u0438\u043a\u0430 \u0440\u044b\u043d\u043a\u0430 Solana \u0438 \u0438\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435 \u0440\u0438\u0441\u043a\u043e\u0432", "Registered Tools": "\u0414\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b", "Network": "\u0421\u0435\u0442\u044c", "Data Source": "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u0434\u0430\u043d\u043d\u044b\u0445", "Market Overview": "\u041e\u0431\u0437\u043e\u0440 \u0440\u044b\u043d\u043a\u0430", "Scan Live Market": "\u0421\u043a\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0440\u044b\u043d\u043e\u043a", "Sample pools": "\u041f\u0443\u043b\u043e\u0432 \u0432 \u0432\u044b\u0431\u043e\u0440\u043a\u0435", "Known sample liquidity": "\u041b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u044c \u0432\u044b\u0431\u043e\u0440\u043a\u0438", "Known sample 24h volume": "\u0421\u0443\u0442\u043e\u0447\u043d\u044b\u0439 \u043e\u0431\u044a\u0435\u043c \u0432\u044b\u0431\u043e\u0440\u043a\u0438", "Volume / Reserves - Top 5": "\u041e\u0431\u044a\u0435\u043c / \u0440\u0435\u0437\u0435\u0440\u0432\u044b \u2014 \u0442\u043e\u043f-5", "High turnover alone does not establish market risk.": "\u0412\u044b\u0441\u043e\u043a\u0430\u044f \u043e\u0431\u043e\u0440\u0430\u0447\u0438\u0432\u0430\u0435\u043c\u043e\u0441\u0442\u044c \u0441\u0430\u043c\u0430 \u043f\u043e \u0441\u0435\u0431\u0435 \u043d\u0435 \u0434\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u043d\u0430\u043b\u0438\u0447\u0438\u0435 \u0440\u0438\u0441\u043a\u0430.", "Sort pools by": "\u0421\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0443\u043b\u044b", "Trending order": "\u041f\u043e \u043f\u043e\u043f\u0443\u043b\u044f\u0440\u043d\u043e\u0441\u0442\u0438", "Highest liquidity": "\u041f\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438", "Highest 24h volume": "\u041f\u043e \u0441\u0443\u0442\u043e\u0447\u043d\u043e\u043c\u0443 \u043e\u0431\u044a\u0435\u043c\u0443", "Highest volume / reserves": "\u041f\u043e \u043e\u0442\u043d\u043e\u0448\u0435\u043d\u0438\u044e \u043e\u0431\u044a\u0435\u043c\u0430 \u043a \u0440\u0435\u0437\u0435\u0440\u0432\u0430\u043c", "Pool": "\u041f\u0443\u043b", "Liquidity": "\u041b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u044c", "24h Volume": "\u041e\u0431\u044a\u0435\u043c \u0437\u0430 24 \u0447\u0430\u0441\u0430", "Volume / Reserves": "\u041e\u0431\u044a\u0435\u043c / \u0440\u0435\u0437\u0435\u0440\u0432\u044b", "Token Intelligence": "\u0410\u043d\u0430\u043b\u0438\u0437 \u0442\u043e\u043a\u0435\u043d\u0430", "Solana token address": "\u0410\u0434\u0440\u0435\u0441 \u0442\u043e\u043a\u0435\u043d\u0430 Solana", "Analyze Token": "\u0410\u043d\u0430\u043b\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0442\u043e\u043a\u0435\u043d", "USD price": "\u0426\u0435\u043d\u0430 \u0432 USD", "24h price change": "\u0418\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 \u0437\u0430 \u0441\u0443\u0442\u043a\u0438", "24h price classification": "\u041e\u0446\u0435\u043d\u043a\u0430 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u044f \u0446\u0435\u043d\u044b", "GT Score": "\u041e\u0446\u0435\u043d\u043a\u0430 GT Score", "GT Verified": "\u0412\u0435\u0440\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044f GT", "Freeze authority": "\u041f\u0440\u0430\u0432\u043e \u0437\u0430\u043c\u043e\u0440\u043e\u0437\u043a\u0438", "Mint authority": "\u041f\u0440\u0430\u0432\u043e \u0432\u044b\u043f\u0443\u0441\u043a\u0430", "Honeypot status": "\u0421\u0442\u0430\u0442\u0443\u0441 Honeypot", "Developer holding (%)": "\u0414\u043e\u043b\u044f \u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0447\u0438\u043a\u0430 (%)", "Unavailable": "\u041d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445", "Unknown token": "\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u044b\u0439 \u0442\u043e\u043a\u0435\u043d", "Yes": "\u0414\u0430", "No": "\u041d\u0435\u0442", "yes": "\u0414\u0430", "no": "\u041d\u0435\u0442", "unknown": "\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u043e", "normal": "\u041e\u0431\u044b\u0447\u043d\u043e\u0435", "sharp drop": "\u0420\u0435\u0437\u043a\u043e\u0435 \u043f\u0430\u0434\u0435\u043d\u0438\u0435", "sharp rise": "\u0420\u0435\u0437\u043a\u0438\u0439 \u0440\u043e\u0441\u0442", "elevated volatility": "\u0417\u043d\u0430\u0447\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0435 \u0441\u043d\u0438\u0436\u0435\u043d\u0438\u0435", "insufficient data": "\u041d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e \u0434\u0430\u043d\u043d\u044b\u0445", "Liquidity Stress Test": "\u0421\u0442\u0440\u0435\u0441\u0441-\u0442\u0435\u0441\u0442 \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438", "Select a scanned pool": "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043f\u0443\u043b", "Scan the market first": "\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u043f\u0440\u043e\u0441\u043a\u0430\u043d\u0438\u0440\u0443\u0439\u0442\u0435 \u0440\u044b\u043d\u043e\u043a", "No pools available": "\u041d\u0435\u0442 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0445 \u043f\u0443\u043b\u043e\u0432", "Liquidity reduction (%)": "\u0421\u043d\u0438\u0436\u0435\u043d\u0438\u0435 \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438 (%)", "Run Stress Test": "\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0441\u0442\u0440\u0435\u0441\u0441-\u0442\u0435\u0441\u0442", "Initial reserves": "\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0440\u0435\u0437\u0435\u0440\u0432\u044b", "Remaining reserves": "\u041e\u0441\u0442\u0430\u0442\u043e\u043a \u0440\u0435\u0437\u0435\u0440\u0432\u043e\u0432", "Reserve reduction": "\u0421\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u0440\u0435\u0437\u0435\u0440\u0432\u043e\u0432", "Simulated reserve reduction: ": "\u041c\u043e\u0434\u0435\u043b\u0438\u0440\u0443\u0435\u043c\u043e\u0435 \u0441\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u0440\u0435\u0437\u0435\u0440\u0432\u043e\u0432: ", "AI Market Analyst": "\u0418\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0439 \u0430\u043d\u0430\u043b\u0438\u0442\u0438\u043a", "Research request": "\u0417\u0430\u043f\u0440\u043e\u0441 \u043d\u0430 \u0438\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435", "Run AI Analysis": "\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0418\u0418-\u0430\u043d\u0430\u043b\u0438\u0437", "Market evidence": "\u0424\u0430\u043a\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0440\u044b\u043d\u043e\u0447\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", "View raw market data": "\u041f\u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", "Ready to request market data.": "\u0413\u043e\u0442\u043e\u0432 \u043a \u043f\u043e\u043b\u0443\u0447\u0435\u043d\u0438\u044e \u0440\u044b\u043d\u043e\u0447\u043d\u044b\u0445 \u0434\u0430\u043d\u043d\u044b\u0445.", "Processing request...": "\u0412\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442\u0441\u044f \u0437\u0430\u043f\u0440\u043e\u0441...", "Request completed.": "\u0417\u0430\u043f\u0440\u043e\u0441 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d.", "No market data loaded.": "\u0420\u044b\u043d\u043e\u0447\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0435\u0449\u0435 \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u044b.", "Awaiting request.": "\u041e\u0436\u0438\u0434\u0430\u043d\u0438\u0435 \u0437\u0430\u043f\u0440\u043e\u0441\u0430.", "Awaiting AI analysis.": "\u041e\u0436\u0438\u0434\u0430\u043d\u0438\u0435 \u0418\u0418-\u0430\u043d\u0430\u043b\u0438\u0437\u0430.", "No evidence collected.": "\u0424\u0430\u043a\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0435\u0449\u0435 \u043d\u0435 \u043f\u043e\u043b\u0443\u0447\u0435\u043d\u044b.", "Loading...": "\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430...", "Analyzing...": "\u0412\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442\u0441\u044f \u0430\u043d\u0430\u043b\u0438\u0437...", "Error: ": "\u041e\u0448\u0438\u0431\u043a\u0430: ", "Retrieved at: ": "\u041f\u043e\u043b\u0443\u0447\u0435\u043d\u043e: ", "Request failed": "\u0417\u0430\u043f\u0440\u043e\u0441 \u043d\u0435 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d", "Select a pool first.": "\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043f\u0443\u043b.", "Enter a value from 0 to 100.": "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 \u043e\u0442 0 \u0434\u043e 100.", "Liquidity available for ": "\u0414\u0430\u043d\u043d\u044b\u0435 \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0434\u043b\u044f ", " pools; volume available for ": " \u043f\u0443\u043b\u043e\u0432; \u043e\u0431\u044a\u0435\u043c \u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0434\u043b\u044f ", ". Sample totals, not the entire Solana market.": ". \u041f\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u0438 \u0432\u044b\u0431\u043e\u0440\u043a\u0438, \u0430 \u043d\u0435 \u0432\u0441\u0435\u0439 \u0441\u0435\u0442\u0438 Solana.", "Data by CoinGecko API. Retrieved: ": "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a: CoinGecko API. \u041f\u043e\u043b\u0443\u0447\u0435\u043d\u043e: ", "A single 24h change does not measure historical volatility or predict future prices.": "\u0418\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 \u0437\u0430 \u043e\u0434\u043d\u0438 \u0441\u0443\u0442\u043a\u0438 \u043d\u0435 \u0438\u0437\u043c\u0435\u0440\u044f\u0435\u0442 \u0438\u0441\u0442\u043e\u0440\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0432\u043e\u043b\u0430\u0442\u0438\u043b\u044c\u043d\u043e\u0441\u0442\u044c \u0438 \u043d\u0435 \u043f\u0440\u0435\u0434\u0441\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0431\u0443\u0434\u0443\u0449\u0443\u044e \u0446\u0435\u043d\u0443.", " Token indicators do not guarantee safety.": " \u041f\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u0438 \u0442\u043e\u043a\u0435\u043d\u0430 \u043d\u0435 \u0433\u0430\u0440\u0430\u043d\u0442\u0438\u0440\u0443\u044e\u0442 \u0435\u0433\u043e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c.", "Illustrative reserve reduction only. Not a forecast, investor loss calculation, or AMM price impact simulation.": "\u0423\u0441\u043b\u043e\u0432\u043d\u043e\u0435 \u0441\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u0440\u0435\u0437\u0435\u0440\u0432\u043e\u0432. \u041d\u0435 \u043f\u0440\u043e\u0433\u043d\u043e\u0437, \u043d\u0435 \u0440\u0430\u0441\u0447\u0435\u0442 \u0443\u0431\u044b\u0442\u043a\u043e\u0432 \u0438\u043d\u0432\u0435\u0441\u0442\u043e\u0440\u0430 \u0438 \u043d\u0435 \u043c\u043e\u0434\u0435\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0432\u043b\u0438\u044f\u043d\u0438\u044f \u0441\u0434\u0435\u043b\u043a\u0438 \u043d\u0430 \u0446\u0435\u043d\u0443.", "Data by CoinGecko API | Research and educational purposes | Stress scenarios are not predictions": "\u0414\u0430\u043d\u043d\u044b\u0435 CoinGecko API | \u0418\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u0441\u043a\u0438\u0435 \u0438 \u043e\u0431\u0440\u0430\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u043d\u044b\u0435 \u0446\u0435\u043b\u0438 | \u0421\u0442\u0440\u0435\u0441\u0441-\u0441\u0446\u0435\u043d\u0430\u0440\u0438\u0438 \u043d\u0435 \u044f\u0432\u043b\u044f\u044e\u0442\u0441\u044f \u043f\u0440\u043e\u0433\u043d\u043e\u0437\u0430\u043c\u0438"};
+
+let currentLanguage = "en";
+let marketLoaded = false;
+
+const lastResults = {};
+const uiMessages = new Map();
+
+function t(key) {
+    if (currentLanguage === "ru") {
+        return translations[key] ?? key;
+    }
+    return key;
+}
+
+function setUiText(id, key, suffix = "") {
+    uiMessages.set(id, {key, suffix});
+    el(id).textContent = t(key) + suffix;
+}
+
+const staticLabels = Array.from(
+    document.querySelectorAll(
+        "h2, label, button, th, #marketSort option, " +
+        "header .subtitle, footer, #marketChart .result-note, " +
+        "details > summary"
+    )
+).map(node => ({
+    node,
+    key: node.textContent.replace(/\s+/g, " ").trim()
+}));
+
+setUiText("status", "Ready to request market data.");
+setUiText("marketTime", "No market data loaded.");
+setUiText("tokenResult", "Awaiting request.");
+setUiText("stressResult", "Awaiting request.");
+setUiText("aiResult", "Awaiting AI analysis.");
+setUiText("evidence", "No evidence collected.");
+
+function applyLanguage() {
+    currentLanguage = el("languageSelect").value;
+    document.documentElement.lang = currentLanguage;
+
+    for (const item of staticLabels) {
+        item.node.textContent = t(item.key);
+    }
+
+    for (const [id, message] of uiMessages) {
+        el(id).textContent = t(message.key) + message.suffix;
+    }
+
+    if (marketLoaded) {
+        renderMarketSummary();
+        renderMarketChart();
+        renderMarketTable();
+    }
+
+    if (!marketPools.length) {
+        const option = el("poolSelect").options[0];
+
+        if (option) {
+            option.textContent = t(
+                marketLoaded
+                    ? "No pools available"
+                    : "Scan the market first"
+            );
+        }
+    }
+
+    if (lastResults.tokenResult) {
+        renderToken(lastResults.tokenResult);
+    }
+
+    if (lastResults.stressResult) {
+        renderStress(lastResults.stressResult);
+    }
+}
+
+el("languageSelect").onchange = applyLanguage;
+applyLanguage();
+</script>
+
+</body>
+</html>

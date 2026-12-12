@@ -1,0 +1,14 @@
+﻿.codex-local/
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.test-tmp/
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/
+logs/
+*.log
