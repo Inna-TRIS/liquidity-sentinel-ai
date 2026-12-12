@@ -1,4 +1,4 @@
-﻿"""Unit tests for configuration loading and secret-redacting logging."""
+"""Unit tests for configuration loading and secret-redacting logging."""
 
 import io
 import math
@@ -79,7 +79,7 @@ class SettingsTest(unittest.TestCase):
         key = "LIQUIDITY_SENTINEL_TEST_KEY"
         os.environ[key] = "original-value"
         try:
-            with tempfile.TemporaryDirectory(dir=TESTS_DIR) as tmp:
+            with tempfile.TemporaryDirectory() as tmp:
                 env_path = Path(tmp) / ".env"
                 env_path.write_text(f"{key}=replacement-value\nOTHER_TEST_KEY=loaded-value\n", encoding="utf-8")
                 self.assertTrue(load_env_file(env_path))
