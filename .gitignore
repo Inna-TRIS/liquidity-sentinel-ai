@@ -1,4 +1,4 @@
-﻿.codex-local/
+.codex-local/
 .env
 .venv/
 __pycache__/
@@ -12,3 +12,4 @@ build/
 htmlcov/
 logs/
 *.log
+docs/screenshots/archive/

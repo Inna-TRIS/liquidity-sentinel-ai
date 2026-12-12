@@ -82,6 +82,39 @@ Never commit or publish API credentials.
 AI analysis requires a working OpenRouter API key
 and available model quota.
 
+## How CoinGecko API is used
+
+CoinGecko Pro REST API powers the market research tools:
+
+- Solana onchain token prices and 24-hour changes
+- Token metadata and risk indicators
+- Trending liquidity pools
+- USD reserves and trading volumes
+
+These data drive deterministic analytics, turnover
+calculations and illustrative liquidity stress scenarios.
+
+The AI agent is designed to request market data through
+six restricted tools and record their results as evidence.
+
+[Powered by CoinGecko API](https://www.coingecko.com/en/api)
+
+## How Solana is used
+
+The application researches the Solana blockchain using
+CoinGecko onchain endpoints with the network ID "solana".
+
+Tokens are identified by their Base58 mint addresses.
+Liquidity analysis uses Solana pool addresses.
+
+The application does not require a wallet, sign transactions
+or execute trades.
+
+## Development
+
+Built during the Long Tail hackathon in December 2026
+as a standalone market research application.
+
 ## Testing
 
     python -m unittest discover -s tests -v
@@ -122,6 +155,16 @@ fraud or future risk.
 AI conclusions must be checked against recorded evidence.
 
 The application does not execute financial transactions.
+
+## Screenshots
+
+### Live Solana market data
+
+![Market overview](docs/screenshots/02_market_table.png)
+
+### Token intelligence and liquidity stress testing
+
+![Token analysis and stress testing](docs/screenshots/03_token_stress.png)
 
 ## Attribution
 
