@@ -266,6 +266,16 @@ behavior even though established HTTPS connections are protected by a deadline w
   and qualitative model interpretations may be incomplete or incorrect.
 - Screenshots and recorded E2E data are dated snapshots; current market values may differ.
 
+## Copyright and Usage Rights
+
+Copyright © 2026 Inna Ivanova. All rights reserved.
+
+See [Copyright Notice](COPYRIGHT.md) for the usage rights for the original project code,
+including permission for hackathon organizers and judges to install, run and evaluate it
+for competition purposes, and the exceptions for applicable law and GitHub's Terms of Service.
+Third-party libraries, services, trademarks and data remain subject to their respective
+licenses and terms.
+
 ## Further documentation
 
 - [Builder Kit integration](docs/BUILDER_KIT.md)
