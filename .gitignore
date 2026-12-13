@@ -38,3 +38,6 @@ id_rsa
 id_dsa
 id_ecdsa
 id_ed25519
+
+# Original screenshot handoff archive; publish the reviewed PNG files only.
+/Liquidity_Sentinel_AI_screenshots.zip
