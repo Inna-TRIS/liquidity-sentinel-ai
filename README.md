@@ -29,6 +29,12 @@ a language model to invent market numbers.
 The interface supports English and Russian. This is an on-demand research application:
 it does not run unattended monitoring, connect wallets, sign transactions or execute trades.
 
+## Demo Video
+
+[Watch the hackathon demo on X](https://x.com/ivannova0114/status/2132124286530007295)
+
+**Duration:** 1 minute 57 seconds. **Audio:** English. **Subtitles:** English.
+
 ## Competition screenshots
 
 The three supplied competition images are included unchanged. Market values are historical
