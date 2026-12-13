@@ -139,6 +139,11 @@ class ToolCallingAgent:
                 record["finish_reason"] = choices[0]["finish_reason"]
             self.trace.append(record)
             reason = choices[0].get("finish_reason")
+            if reason == "length":
+                raise InvalidResponseError(
+                    "Model generation limit reached (finish_reason=length). "
+                    "The response is incomplete and was rejected. No automatic retry was made."
+                )
             if reason is not None and reason not in ("stop", "tool_calls", "function_call"):
                 raise InvalidResponseError("Model response did not finish normally: " + str(reason), endpoint="chat/completions")
             message = choices[0].get("message")

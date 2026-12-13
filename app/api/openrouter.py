@@ -148,6 +148,9 @@ class OpenRouterClient:
         payload: dict[str, Any] = {
             "model": model,
             "messages": list(messages),
+            # Unified API policy: lower reasoning effort without disabling models
+            # with mandatory reasoning. Do not confuse exclude with a token cap.
+            "reasoning": {"effort": "low"},
         }
         if tools is not None:
             payload["tools"] = list(tools)

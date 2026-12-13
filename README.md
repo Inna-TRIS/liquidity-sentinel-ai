@@ -14,8 +14,12 @@ packages or global installs are required. Verified offline with Python 3.14.7.
 - A real tool-calling implementation: the LLM selects tools and the facts it uses.
   There are no prewritten market answers or fabricated-success fallbacks.
 
-**Live AI verification after these fixes is pending.** Passing mock-based tests does
-not prove that the currently available free model completes a useful real analysis.
+**The minimal real SOL price E2E passed after the reasoning fix on 13 December 2026.**
+Operator-reported test time: 06:33:09 UTC; round two finished with `stop`, 191 completion
+tokens and 114 reasoning tokens. Reported cost: $0. Saved evidence and actual provider
+metadata were revalidated offline. See [the verified result](docs/VERIFIED_SOL_E2E_20261213.md).
+This verifies one minimal scenario, not all tools/backends; mock-based tests alone do not
+establish live model quality.
 There is no background monitoring, trading, wallet signing or autonomous fund movement.
 
 ## Quick start
@@ -117,7 +121,15 @@ most one retry, counted separately. All attempts, including failures, consume th
 One successful analysis normally needs two or three LLM calls; no hidden model-list preflight.
 Per-turn output is explicitly limited to 2048 tokens, context/payload to 64 KiB UTF-8 JSON,
 and each external HTTP body to 1 MiB, even without a custom SQLite path.
-Token sufficiency and response quality of real free models remain to be measured.
+Every model request sends `reasoning: {"effort": "low"}` using OpenRouter's unified API.
+This reduces requested reasoning effort without disabling models with mandatory reasoning.
+`reasoning.exclude` only hides reasoning text, so it is not used as a budget control.
+Effort is provider-dependent, not a guaranteed numeric sublimit; unsupported reasoning
+controls may be ignored or rejected by a provider. No discovery request, paid fallback,
+policy-free retry or larger token/time/quota budget is introduced. A `length` response
+still fails visibly with a generation-limit message and retains available evidence/usage.
+The policy passed the recorded real SOL E2E; the verified result above documents its scope.
+Reference: https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
 
 The deadline is shared across a complete operation. Remaining time clamps network and
 SQLite waits. A socket watchdog aborts established HTTPS connections, including slow
@@ -169,14 +181,15 @@ The runner blocks external DNS/connections, removes real API settings in its own
 sets live tests off and places temporary files inside `.test-tmp` in this project.
 Synthetic fixtures are explicitly labeled. No API quota is required.
 
-Current result: **163 tests: 159 passed, 4 external tests skipped, 0 failures/errors**.
+Current result: **171 tests: 167 passed, 4 external tests skipped, 0 failures/errors**.
 Python compilation in memory and JavaScript syntax checks are also required before release.
 No browser E2E or real LLM quality claim follows from these results.
 
-## Separately authorized real end-to-end check — NOT RUN
+## Repeatable real end-to-end check — separate authorization required
 
-For the first, lowest-cost verification use the [one-shot SOL price procedure](docs/LIVE_SOL_E2E.md)
-and its offline evidence/provider-metadata verifier. It is prepared, not executed.
+The [one-shot SOL price procedure](docs/LIVE_SOL_E2E.md) passed in the recorded run above.
+Use it and its offline verifier for a future separately authorized repeat. The broader
+trending-pool example below was not executed during release preparation.
 
 Only after quota restoration and explicit authorization, run from this project. Existing
 private keys must already be in the environment or private `.env`; never paste them into logs.
@@ -229,4 +242,5 @@ the revised AI. They were not fabricated or regenerated for this change.
 
 Add the actual demo and public repository URLs and a real, publicly viewable video up to
 three minutes once available. No placeholder is represented as a working link here.
-Public repository visibility, judge access, video and live AI remain unconfirmed.
+The existing GitHub repository remains private. Public submission visibility, judge access
+and video remain separate submission tasks. Live AI evidence is limited to the recorded SOL run.

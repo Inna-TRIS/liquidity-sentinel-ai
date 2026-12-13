@@ -21,8 +21,13 @@ No global skills, MCP servers or extra runtime dependencies are required.
 
 Automated offline tests use explicitly synthetic market/model fixtures.
 They do not establish current CoinGecko availability or real model research quality.
-A live end-to-end run after these changes has NOT been performed.
-See README for the separately authorized live procedure and deployment settings.
+The operator accepted a real minimal SOL price E2E after the reasoning fix on
+13 December 2026 at 06:33:09 UTC. Verification passed; the actual round-one model was
+`nvidia/nemotron-3.5-super-vl:free`, round two `meta/muse-ember-1.1:free`.
+Round two reported 191 completion tokens, 114 reasoning tokens and `stop`; reported cost $0.
+The saved result was revalidated offline without another API call.
+See [the verification record](VERIFIED_SOL_E2E_20261213.md) for provenance and scope,
+and README for future separately authorized live procedures and deployment settings.
 No quota was spent to inspect the official documentation.
 
 ## Official references

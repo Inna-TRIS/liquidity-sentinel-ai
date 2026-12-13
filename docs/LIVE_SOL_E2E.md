@@ -1,7 +1,9 @@
-# Minimal real SOL price end-to-end test — PREPARED, NOT RUN
+# Minimal real SOL price end-to-end test — verified procedure
 
-This is one user request through the real model/tool loop, not a direct price-client
-smoke check. Do not run until API use is separately authorized and quota is available.
+This procedure passed in the [recorded real run of 13 December 2026](VERIFIED_SOL_E2E_20261213.md)
+after the reasoning fix. The saved result was subsequently revalidated offline.
+It is one user request through the real model/tool loop, not a direct price-client smoke
+check. Any repeat requires separate API-use authorization and available quota.
 No fixed expected SOL price, canned model answer or synthetic success is used.
 
 Expected successful cost: **two OpenRouter requests and one CoinGecko GET**.
@@ -77,5 +79,6 @@ It requires:
 Missing metadata is a verification failure, not a reason to invent it or automatically rerun.
 The free router may select a different backend in each round; both identities are reported.
 A saved JSON check is not an independent second price source or proof of market accuracy.
-Review the actual response and displayed references manually. No real result is included
-in this document. The script's validation logic is checked only with offline fixtures here.
+Review the actual response and displayed references manually. The linked verification
+summary records the accepted real run; private raw output remains excluded from Git and
+archives. Release preparation did not perform another real API request.
